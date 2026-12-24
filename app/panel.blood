@@ -102,6 +102,8 @@ pub fn build_panel(icon: Obj) -> Parts needs { Mac } {
     let scroll = Mac.scrolling_text(Mac.text_class())
     Mac.set_frame(scroll, Rect { x: 13.0, y: 40.0, w: WIDE - 26.0, h: 74.0 })
     Mac.set_opaque(scroll, false)
+    // Or macOS keeps the text clear of the title bar nobody sees.
+    Mac.set_insets(scroll, false)
     let field = Mac.document(scroll)
     Mac.set_opaque(field, false)
     Mac.set_font(field, Mac.font(Mac.font_class(), 16.0))
@@ -133,14 +135,19 @@ priv fn place(panel: Obj) needs { Mac } {
     }
 }
 
+/// The app the text is for. Opened from Finder, tecla is in front already, but the menu bar stays the other
+/// app's, because tecla has none.
+priv fn app_behind() -> Option<Obj> needs { Mac } {
+    if front_app() is .Some(app) { if Mac.pid_of(app) != Mac.own_pid() { return .Some(app) } }
+    Mac.menu_app(Mac.workspace(Mac.workspace_class()))
+}
+
 /// Makes tecla the active app, because that is where dictation gets pasted.
 pub fn open_panel() needs { Mac, std.Unsafe } {
     let .Some(p) = state().parts else { return }
-    if front_app() is .Some(app) {
-        if Mac.pid_of(app) != Mac.own_pid() {
-            if state().previous is .Some(old) { Mac.release(old) }
-            keep_previous(.Some(Mac.retain(app)))
-        }
+    if app_behind() is .Some(app) {
+        if state().previous is .Some(old) { Mac.release(old) }
+        keep_previous(.Some(Mac.retain(app)))
     }
     refresh(p)
     place(p.panel)

@@ -28,10 +28,11 @@ pub struct State {
     tape: Tape
 }
 
-/// The app's delegate. Its extra room holds the one `State`.
+/// The app's delegate.
 pub fn me() -> Obj needs { Mac } { Mac.delegate(Mac.app(Mac.app_class())) }
 
-priv fn slot() -> std.ffi.MutPtr<State> needs { Mac, std.Unsafe } { std.ffi.MutPtr.from_raw<State>(Mac.room(me())) }
+/// The one `State`, in the extra room of the delegate's class. The object itself has no such room.
+priv fn slot() -> std.ffi.MutPtr<State> needs { Mac, std.Unsafe } { std.ffi.MutPtr.from_raw<State>(Mac.room(Mac.class_of(me()))) }
 
 pub fn state() -> State needs { Mac, std.Unsafe } { slot().read() }
 

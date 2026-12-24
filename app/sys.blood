@@ -23,7 +23,8 @@ pub shareable extern service Mac {
     fn new_class(parent: Obj, name: std.ffi.CStr, extra: u64) -> Obj = "objc_allocateClassPair"
     fn add_method(cls: Obj, name: Obj, code: u64, types: std.ffi.CStr) -> bool = "class_addMethod"
     fn finish_class(cls: Obj) = "objc_registerClassPair"
-    fn room(o: Obj) -> u64 = "object_getIndexedIvars"
+    fn class_of(o: Obj) -> Obj = "object_getClass"
+    fn room(cls: Obj) -> u64 = "object_getIndexedIvars"
     fn calloc(count: u64, size: u64) -> u64 = "calloc"
     fn free(at: u64) = "free"
     fn pool_push() -> u64 = "objc_autoreleasePoolPush"
@@ -77,6 +78,7 @@ pub shareable extern service Mac {
     @objc_class("NSWorkspace") fn workspace_class() -> Obj
     @objc("sharedWorkspace") fn workspace(cls: Obj) -> Obj
     @objc("frontmostApplication") fn front_app(w: Obj) -> Option<Obj>
+    @objc("menuBarOwningApplication") fn menu_app(w: Obj) -> Option<Obj>
     @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool
     @objc_class("NSURL") fn url_class() -> Obj
     @objc("URLWithString:") fn url(cls: Obj, text: Obj) -> Obj
@@ -161,6 +163,7 @@ pub shareable extern service Mac {
     @objc("buttonWithTitle:target:action:") fn button(cls: Obj, title: Obj, target: Obj, action: Obj) -> Obj
     @objc_class("NSTextView") fn text_class() -> Obj
     @objc("scrollableTextView") fn scrolling_text(cls: Obj) -> Obj
+    @objc("setAutomaticallyAdjustsContentInsets:") fn set_insets(scroll: Obj, on: bool)
     @objc("documentView") fn document(scroll: Obj) -> Obj
     @objc("setDrawsBackground:") fn set_opaque(v: Obj, on: bool)
     @objc("setRichText:") fn set_rich(v: Obj, on: bool)
