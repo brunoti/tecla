@@ -19,11 +19,10 @@ macOS asks for the Accessibility permission the first time.
 ## In the Windows App
 
 - Letters, digits and symbols are pressed as keys of the Mac's active layout. The VM needs the same layout.
-- `ã`, `ç` and other characters that aren't on the layout are sent as Windows Alt codes, such as Alt+0227. An emoji
-  can't be sent.
+- For `ã`, `ç`, `€` and other characters that aren't on the layout, Tecla puts the Windows App into Unicode mode
+  (Connections > Keyboard Mode), types, and puts it back.
 - Tecla doesn't start while the Mac's Caps Lock is on, because the VM would turn every letter around. It can't see the
   Caps Lock of the VM.
-- If the VM gets wrong characters, try the other mode in Connections > Keyboard Mode.
 
 ## Build
 

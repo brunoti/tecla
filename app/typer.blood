@@ -5,19 +5,21 @@ namespace tecla
 const GAP: f64 = 0.010
 /// From the target being in front to the first event, for its window to take the keyboard.
 const SETTLE: f64 = 0.15
+/// For the Windows App to pass the last events on before its mode changes back.
+const DRAIN: f64 = 0.3
 const LOOK_AGAIN: f64 = 0.02
 const PATIENCE_NS: u64 = 2_000_000_000
 
 /// What the timer has to do now.
 @derive(Copy, Eq, Show)
-pub enum Step { Look, Settle, Send { event: u64 }, Finish, GiveUp }
+pub enum Step { Look, Settle { way: Delivery }, Send { event: u64 }, Finish, GiveUp }
 
 /// One tick, decided without touching anything. `count` is the length of the plan.
 pub fn tick(phase: Phase, count: u64, front: i32, holding: bool, now: u64) -> (Phase, Step) {
     match phase {
         .Idle => (.Idle, .Finish)
-        .Waiting { target, until } => {
-            if front == target && !holding { (.Typing { target, next: 0 }, .Settle) } else if now > until { (.Idle, .GiveUp) } else { (phase, .Look) }
+        .Waiting { target, until, way } => {
+            if front == target && !holding { (.Typing { target, next: 0 }, .Settle { way }) } else if now > until { (.Idle, .GiveUp) } else { (phase, .Look) }
         }
         .Typing { target, next } => {
             if front != target { (.Idle, .GiveUp) } else if next >= count { (.Idle, .Finish) } else { (.Typing { target, next: next + 1 }, .Send { event: next }) }
@@ -28,10 +30,8 @@ pub fn tick(phase: Phase, count: u64, front: i32, holding: bool, now: u64) -> (P
 /// The events that let go of whatever is still down after `last`.
 pub fn let_go_after(last: keys.Event) -> Vec<keys.Event> {
     let ups: Vec<keys.Event> = []
-    let modifier = last.code == keys.SHIFT || last.code == keys.OPTION
-    if last.down && !modifier { ups.push(keys.Event { code: last.code, down: false, shift: last.shift, option: last.option }) }
-    if last.shift { ups.push(keys.Event { code: keys.SHIFT, down: false, option: last.option }) }
-    if last.option { ups.push(keys.Event { code: keys.OPTION, down: false }) }
+    if last.down && last.code != keys.SHIFT { ups.push(keys.Event { code: last.code, down: false, shift: last.shift }) }
+    if last.shift { ups.push(keys.Event { code: keys.SHIFT, down: false }) }
     ups
 }
 
@@ -48,12 +48,12 @@ priv fn drop_tape() needs { Mac, std.Unsafe } {
 
 priv fn again(seconds: f64) needs { Mac } { Mac.after(me(), Mac.sel(c"tick:"), .None, seconds) }
 
-pub fn start_typing(plan: Vec<keys.Event>, target: i32) needs { Mac, std.Unsafe } {
+pub fn start_typing(plan: Vec<keys.Event>, target: i32, way: Delivery) needs { Mac, std.Unsafe } {
     let at = Mac.calloc(plan.len(), std.mem.size_of<keys.Event>())
     if at == 0 { return }
     for i in 0..plan.len() { std.ffi.MutPtr.from_raw<keys.Event>(at).write_at(i, plan[i]) }
     keep_tape(Tape { at, count: plan.len() })
-    keep_phase(.Waiting { target, until: std.perf.now_ns() + PATIENCE_NS })
+    keep_phase(.Waiting { target, until: std.perf.now_ns() + PATIENCE_NS, way })
     show_icon(true)
     again(LOOK_AGAIN)
 }
@@ -67,18 +67,38 @@ pub fn stop_typing() needs { Mac, Keyboard, std.Unsafe } {
     if s.phase is .Typing { next, .. } { if next > 0 && next < s.tape.count { for e in let_go_after(event_at(s.tape, next - 1)) { post(e) } } }
     drop_tape()
     show_icon(false)
+    if s.switched != 0 { Mac.after(me(), Mac.sel(c"restore:"), .None, DRAIN) }
+}
+
+/// Puts the Windows App back into the mode it was in, unless tecla is typing into it again.
+@c_fn("tecla_restore")
+pub fn on_restore(_me: Obj, _cmd: Obj, _arg: Option<Obj>) {
+    provide { std.Unsafe, Mac, Menus } {
+        let s = state()
+        if s.switched == 0 || s.phase != .Idle { return }
+        keep_switched(0)
+        if !set_keyboard_mode(s.switched, .Scancode) { Mac.beep() }
+    }
 }
 
 @c_fn("tecla_tick")
 pub fn on_tick(_me: Obj, _cmd: Obj, _arg: Option<Obj>) {
-    provide { std.Unsafe, Mac, Keyboard } {
+    provide { std.Unsafe, Mac, Keyboard, Menus } {
         let s = state()
         if s.phase == .Idle { return }
         let front = if front_app() is .Some(app) { Mac.pid_of(app) } else { 0 }
         let (phase, step) = tick(s.phase, s.tape.count, front, modifier_held(), std.perf.now_ns())
         match step {
             .Look => again(LOOK_AGAIN)
-            .Settle => { keep_phase(phase); again(SETTLE) }
+            .Settle { way } => {
+                if way is .Characters { put_back } {
+                    // Asked for even if the menu says it is so already: wrong, it would type "aaaa".
+                    if !set_keyboard_mode(front, .Unicode) { stop_typing(); Mac.beep(); return }
+                    if put_back { keep_switched(front) }
+                }
+                keep_phase(phase)
+                again(SETTLE)
+            }
             .Send { event } => { keep_phase(phase); post(event_at(s.tape, event)); again(GAP) }
             .Finish => stop_typing()
             .GiveUp => { stop_typing(); Mac.beep() }

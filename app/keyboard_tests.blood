@@ -26,6 +26,5 @@ test "given planned events: should make the macOS events of a real keyboard" {
         assert made(keys.Event { code: 0, down: false, ch: 'a' }) == (0, 11, 0x100)
         assert made(keys.Event { code: keys.SHIFT, down: true, shift: true }) == (56, 12, 0x20102)
         assert made(keys.Event { code: keys.SHIFT, down: false }) == (56, 12, 0x100)
-        assert made(keys.Event { code: 82, down: true, option: true }) == (82, 10, 0x280120)
     }
 }

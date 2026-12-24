@@ -9,6 +9,8 @@ priv fn build_delegate() needs { Mac, std.Unsafe } {
         (c"applicationShouldHandleReopen:hasVisibleWindows:", Mac.at_reopen().raw(), c"B@:@B"),
         (c"login:", Mac.at_login().raw(), c"v@:@"),
         (c"allow:", Mac.at_allow().raw(), c"v@:@"),
+        (c"toggle:", Mac.at_toggle().raw(), c"v@:@"),
+        (c"restore:", Mac.at_restore().raw(), c"v@:@"),
         (c"tick:", Mac.at_tick().raw(), c"v@:@"),
         (c"textDidChange:", Mac.at_changed().raw(), c"v@:@"),
         (c"textView:doCommandBySelector:", Mac.at_command().raw(), c"B@:@:"),
@@ -28,12 +30,13 @@ pub fn build() needs { Mac, std.Unsafe } {
 }
 
 pub fn main() -> u8 {
-    provide { Mac, std.Unsafe } {
+    provide { Mac, Keyboard, Tap, std.Unsafe } {
         let pool = Mac.pool_push()
         let app = Mac.app(Mac.app_class())
         let _ = Mac.set_policy(app, 1)
         build()
         if !listen() { Mac.beep() }
+        watch_keys()
         Mac.pool_pop(pool)
         Mac.run(app)
     }

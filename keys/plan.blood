@@ -1,15 +1,5 @@
 namespace keys
 
-/// The keypad's keys from 0 to 9.
-const KEYPAD: [u16; 10] = [82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
-
-/// The number Windows knows a character by. Not for control characters.
-priv fn windows_number(ch: u32) -> Option<u64> {
-    if ch <= 0xFF { return .Some(ch.to_u64()) }
-    for i in 0x80u8..=0x9F { if std.text.windows_1252_char(i) == ch { return .Some(i.to_u64()) } }
-    .None
-}
-
 priv struct Typist { events: Vec<keys.Event>, shift: bool = false }
 
 /// Presses or lets go of Shift, unless it already is as wanted.
@@ -24,40 +14,34 @@ priv fn Typist.press(mut t: Typist, key: keys.Key, ch: u32) {
     for down in [true, false] { t.events.push(keys.Event { code: key.code, down, shift: key.shift, ch }) }
 }
 
-priv fn Typist.alt_code(mut t: Typist, number: u64) {
-    t.hold_shift(false)
-    t.events.push(keys.Event { code: keys.OPTION, down: true, option: true })
-    let digits = "0$number"
-    for digit in digits.chars() {
-        for down in [true, false] { t.events.push(keys.Event { code: KEYPAD[(digit - 48).to_u64()], down, option: true }) }
+/// The key every keyboard has for a line break or a tab.
+priv fn control_key(ch: u32) -> Option<keys.Key> {
+    match ch {
+        10 | 13 => .Some(keys.Key { code: keys.RETURN, shift: false })
+        9 => .Some(keys.Key { code: keys.TAB, shift: false })
+        _ => .None
     }
-    t.events.push(keys.Event { code: keys.OPTION, down: false })
 }
 
-/// The events that type `text`. Fails instead of leaving out a character that can't be typed.
-pub fn plan(text: str, layout: keys.Layout, reach: keys.Reach) -> Vec<keys.Event> fails { keys.Unreachable } {
+/// Whether `text` has a character no key writes, so that only an event carrying it can.
+pub fn needs_characters(text: str, layout: keys.Layout) -> bool {
+    for ch in text.chars() { if control_key(ch) is .None && layout.find(ch) is .None { return true } }
+    false
+}
+
+/// The events that type `text`. A character without a key goes out on key code 0, attached to the event.
+/// Fails instead of leaving out a character that can't be typed.
+pub fn plan(text: str, layout: keys.Layout) -> Vec<keys.Event> fails { keys.Unreachable } {
     let t = Typist { events: [] }
     let after_cr = false
     for ch in text.chars() {
-        if ch == 10 || ch == 13 {
-            // "\r\n" is one line break, already typed for its "\r".
-            if !(ch == 10 && after_cr) { t.press(keys.Key { code: keys.RETURN, shift: false }, ch) }
-        } else if ch == 9 {
-            t.press(keys.Key { code: keys.TAB, shift: false }, ch)
-        } else if ch < 0x20 || (ch >= 0x7F && ch < 0xA0) {
-            fail keys.Unreachable { ch }
-        } else if layout.find(ch) is .Some(key) {
-            t.press(key, ch)
-        } else {
-            match reach {
-                .Payload => t.press(keys.Key { code: 0, shift: false }, ch)
-                .AltCode => {
-                    let .Some(number) = windows_number(ch) else { fail keys.Unreachable { ch } }
-                    t.alt_code(number)
-                }
-            }
-        }
+        // "\r\n" is one line break, already typed for its "\r".
+        let same_break = ch == 10 && after_cr
         after_cr = ch == 13
+        if same_break { continue }
+        if control_key(ch) is .Some(key) { t.press(key, ch); continue }
+        if ch < 0x20 || (ch >= 0x7F && ch < 0xA0) { fail keys.Unreachable { ch } }
+        t.press(layout.find(ch) ?? keys.Key { code: 0, shift: false }, ch)
     }
     t.hold_shift(false)
     t.events

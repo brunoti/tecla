@@ -1,0 +1,15 @@
+namespace tecla
+
+test "given a VM in Scancode mode: should switch the mode only for characters without a key" {
+    assert tecla.delivery(.Some(.Scancode), false) == .Keys
+    assert tecla.delivery(.Some(.Scancode), true) == .Characters { put_back: true }
+}
+
+test "given a VM in Unicode mode already: should leave it there" {
+    assert tecla.delivery(.Some(.Unicode), false) == .Characters { put_back: false }
+    assert tecla.delivery(.Some(.Unicode), true) == .Characters { put_back: false }
+}
+
+test "given a VM whose menu can't be read: should still type what has keys, and refuse the rest" {
+    assert tecla.delivery(.None, false) == .Keys && tecla.delivery(.None, true) == .Stuck
+}

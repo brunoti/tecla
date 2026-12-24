@@ -15,7 +15,3 @@ test "given a character that can't be typed: should name it, or say it can't be 
     assert tecla.explain(.Unreachable { ch: 7 }) == "Há um caractere invisível que não dá para digitar. Nada foi digitado"
 }
 
-test "given the Windows App: should use Alt codes, and attach characters for Mac apps" {
-    assert tecla.reach_for("com.microsoft.rdc.macos") == .AltCode
-    assert tecla.reach_for("com.apple.TextEdit") == .Payload
-}

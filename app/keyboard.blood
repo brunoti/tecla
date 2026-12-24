@@ -2,8 +2,6 @@
 namespace tecla
 
 const SHIFT_HELD: u64 = 0x20002
-const OPTION_HELD: u64 = 0x80020
-const ON_KEYPAD: u64 = 0x200000
 /// Set on every event of a real keyboard.
 const FROM_A_KEY: u64 = 0x100
 const LAST_KEY: u16 = 127
@@ -84,8 +82,6 @@ pub fn mac_event(e: keys.Event) -> Option<Obj> needs { Keyboard } {
     let .Some(event) = made else { return .None }
     let flags = FROM_A_KEY
     if e.shift { flags |= SHIFT_HELD }
-    if e.option { flags |= OPTION_HELD }
-    if on_keypad(e.code) { flags |= ON_KEYPAD }
     Keyboard.set_flags(event, flags)
     if e.ch > 0xFFFF {
         let rest = e.ch - 0x10000

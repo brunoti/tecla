@@ -1,0 +1,92 @@
+/// The keyboard mode of Microsoft's Windows App, read and changed through its own menu, Connections > Keyboard
+/// Mode. In Scancode mode only keys reach the VM. In Unicode mode the characters do, ã and € too.
+namespace tecla
+
+pub const REMOTE_DESKTOP: str = "com.microsoft.rdc.macos"
+
+@derive(Copy, Eq, Show)
+pub enum Mode { Scancode, Unicode }
+
+/// How a text gets to its app.
+@derive(Copy, Eq, Show)
+pub enum Delivery {
+    /// On the keys that write it, for whoever reads key codes. The characters go along.
+    Keys
+    /// Only as characters, which the Windows App has to be in Unicode mode for. With `put_back`, it goes back to
+    /// Scancode mode afterwards.
+    Characters { put_back: bool }
+    /// The Windows App would have to change its mode, and its menu isn't as expected.
+    Stuck
+}
+
+/// For the Windows App. `mode` is None if its menu wasn't found, `needs` says whether the text has a character no
+/// key writes.
+pub fn delivery(mode: Option<Mode>, needs: bool) -> Delivery {
+    match mode {
+        .Some(.Unicode) => .Characters { put_back: false }
+        .Some(.Scancode) => if needs { .Characters { put_back: true } } else { .Keys }
+        .None => if needs { .Stuck } else { .Keys }
+    }
+}
+
+pub shareable extern service Menus {
+    fn app(pid: i32) -> Obj = "AXUIElementCreateApplication"
+    fn wait_at_most(e: Obj, seconds: f32) -> i32 = "AXUIElementSetMessagingTimeout"
+    fn read(e: Obj, what: Obj, mut out: u64) -> i32 = "AXUIElementCopyAttributeValue"
+    fn act(e: Obj, what: Obj) -> i32 = "AXUIElementPerformAction"
+    @objc("isEqual:") fn same(a: Obj, b: Obj) -> bool
+    @objc("autorelease") fn autorelease(o: Obj) -> Obj
+}
+
+@derive(Copy)
+priv struct Entries { scancode: Obj, unicode: Obj }
+
+priv fn read(e: Obj, what: std.ffi.CStr) -> Option<Obj> needs { Mac, Menus } {
+    let value: u64 = 0
+    if Menus.read(e, text(what), mut value) != 0 || value == 0 { return .None }
+    .Some(Menus.autorelease(Obj { raw: value }))
+}
+
+priv fn children(e: Obj) -> Vec<Obj> needs { Mac, Menus } {
+    let all: Vec<Obj> = []
+    if read(e, c"AXChildren") is .Some(list) { for i in 0..Mac.count(list) { all.push(Mac.at(list, i)) } }
+    all
+}
+
+/// The two entries, wherever they are: a menu inside a menu that has both.
+priv fn entries(pid: i32) -> Option<Entries> needs { Mac, Menus } {
+    let app = Menus.autorelease(Menus.app(pid))
+    let _ = Menus.wait_at_most(app, 1.0)
+    let .Some(bar) = read(app, c"AXMenuBar") else { return .None }
+    for top in children(bar) {
+        for menu in children(top) {
+            for entry in children(menu) {
+                for inner in children(entry) {
+                    let scancode = Option<Obj>.None
+                    let unicode = Option<Obj>.None
+                    for e in children(inner) {
+                        let .Some(title) = read(e, c"AXTitle") else { continue }
+                        if Menus.same(title, text(c"Scancode")) { scancode = .Some(e) }
+                        if Menus.same(title, text(c"Unicode")) { unicode = .Some(e) }
+                    }
+                    if scancode is .Some(s) { if unicode is .Some(u) { return .Some(Entries { scancode: s, unicode: u }) } }
+                }
+            }
+        }
+    }
+    .None
+}
+
+/// The mode with the tick in the menu.
+pub fn keyboard_mode(pid: i32) -> Option<Mode> needs { Mac, Menus } {
+    let .Some(e) = entries(pid) else { return .None }
+    if read(e.unicode, c"AXMenuItemMarkChar") is .Some(_) { return .Some(.Unicode) }
+    if read(e.scancode, c"AXMenuItemMarkChar") is .Some(_) { return .Some(.Scancode) }
+    .None
+}
+
+/// False if the Windows App didn't take it.
+pub fn set_keyboard_mode(pid: i32, mode: Mode) -> bool needs { Mac, Menus } {
+    let .Some(e) = entries(pid) else { return false }
+    Menus.act(match mode { .Scancode => e.scancode, .Unicode => e.unicode }, text(c"AXPress")) == 0
+}

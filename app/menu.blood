@@ -1,8 +1,6 @@
-/// The icon in the menu bar, its menu, the shortcut, and the Edit menu nobody sees.
+/// The icon in the menu bar, its menu, and the Edit menu nobody sees.
 namespace tecla
 
-const V: u32 = 9
-const CONTROL_OPTION: u32 = 0x1800
 const SHORTCUT_MODS: u64 = 0xC0000
 const COMMAND: u64 = 0x100000
 const COMMAND_SHIFT: u64 = 0x120000
@@ -40,20 +38,6 @@ pub fn build_edit_menu() needs { Mac } {
     for e in entries { Mac.set_entry_mods(Mac.add_entry(edit, text(e.0), .Some(Mac.sel(e.1)), text(e.2)), e.3) }
     Mac.set_submenu(Mac.add_entry(bar, text(c"Editar"), .None, text(c"")), edit)
     Mac.set_main_menu(Mac.app(Mac.app_class()), bar)
-}
-
-/// ⌃⌥V, through Carbon because that needs no permission.
-pub fn listen() -> bool needs { Mac } {
-    let handler: u64 = 0
-    let key: u64 = 0
-    Mac.add_handler(Mac.app_target(), Mac.at_hotkey(), 1, [EventType { class: 0x6B65_7962, kind: 5 }], 0, mut handler) == 0
-        && Mac.add_hotkey(V, CONTROL_OPTION, HotKeyId { signature: 0x7465_636C, id: 1 }, Mac.app_target(), 0, mut key) == 0
-}
-
-@c_fn("tecla_hotkey")
-pub fn on_hotkey(_next: u64, _event: u64, _data: u64) -> i32 {
-    provide { std.Unsafe, Mac, Keyboard } { toggle() }
-    0
 }
 
 @c_fn("tecla_open")

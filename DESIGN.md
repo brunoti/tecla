@@ -23,8 +23,10 @@ Scancode mode reads the key code, and key code 0 is the A key, so the VM gets `a
 - Each character goes out on the key that writes it on the active Mac layout.
 - Shift is pressed as a key of its own, not only set as a flag.
 - Option is never used to write a character. Windows reads it as Alt, so Option+C would open a menu, not write ç.
-  Characters the layout doesn't hold go out as Windows Alt codes to a remote client, and attached to the event
-  to a Mac app.
+- A text with a character no key writes, such as ã, needs the Windows App in Unicode mode, where the characters attached
+  to the events arrive. Tecla puts it there through its menu, types, and puts it back. In Scancode mode `aB3@ ação €`
+  arrived as `ab32 aaao` from events without a real Shift, in Unicode mode complete (measured, Windows App 11.4.0
+  against xrdp). Windows Alt codes were tried first: in a real VM they acted as shortcuts.
 - If one character can't be typed, nothing is typed.
 
 ## Who owns what
@@ -32,10 +34,12 @@ Scancode mode reads the key code, and key code 0 is the A key, so the VM gets `a
 | File | Holds | State |
 |---|---|---|
 | `keys/keys.blood` | The types. Fixed contract. | none |
-| `keys/plan.blood` | `keys.plan(text, layout, reach) -> Vec<Event>`. Pure. | none |
+| `keys/plan.blood` | `keys.plan(text, layout) -> Vec<Event>`. Pure. | none |
 | `app/keyboard.blood` | `Keyboard`, everything macOS offers for layouts and key events | none |
+| `app/remote.blood` | The Windows App's keyboard mode, through its menu | none |
+| `app/shortcut.blood` | ⌃⌥V, through Carbon and an event tap | none of its own |
 | `app/typer.blood` | Plays a plan, one event per timer tick | none of its own |
-| `app/state.blood` | The one `State` of the running app | parts, previous app, phase, plan |
+| `app/state.blood` | The one `State` of the running app | parts, previous app, phase, plan, tap, whether to put the mode back |
 | `app/panel.blood`, `menu.blood`, `main.blood`, `sys.blood` | The app | none of their own |
 | `probe/main.blood` | A command line for tests: the same `keyboard` and `plan`, no window | none |
 

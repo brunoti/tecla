@@ -10,9 +10,6 @@ const US: [(u16, u32, u32); 48] = [
     (42, '\\', '|'), (41, ';', ':'), (39, '\'', '"'), (50, '`', '~'), (43, ',', '<'), (47, '.', '>'), (44, '/', '?'), (49, ' ', ' '),
 ]
 
-/// Everything an Alt code can write beyond the US keys, in the order of Windows-1252 from 0x80.
-const WINDOWS: str = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"
-
 fn push(mut text: str, ch: u32) { std.text.push_char(mut text, std.text.Char(ch)) }
 
 fn us() -> keys.Layout {
@@ -24,104 +21,64 @@ fn us() -> keys.Layout {
     l
 }
 
-fn keypad_digit(code: u16) -> Option<u32> {
-    let pad: [u16; 10] = [82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
-    for d in 0u64..10 { if pad[d] == code { return .Some(d.to_u32()) } }
-    .None
-}
-
-fn windows_char(number: u32) -> u32 {
-    if number < 0x80 || number > 0x9F { return number }
-    let at: [u32; 27] = [0x80, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8E, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9E, 0x9F]
-    let i: u64 = 0
-    for ch in WINDOWS.chars() {
-        if at[i] == number { return ch }
-        i += 1
-    }
-    0xFFFD
-}
-
-/// What a Windows machine writes when only key codes reach it, as in a remote desktop's Scancode mode. Knows
-/// about Shift and Alt only from their own keys, and traps when what an event says about them is not so.
-fn received(events: Vec<keys.Event>) -> str {
+/// What Windows writes when only key codes reach it, as in a remote desktop's Scancode mode. Knows about Shift
+/// only from its own key, and traps when what an event says about it is not so.
+fn by_keys(events: Vec<keys.Event>) -> str {
     let out = ""
     let shift = false
-    let alt = false
-    let number: u32 = 0
-    // Without a leading 0, Windows takes the number from an old DOS table.
-    let from_dos = false
-    let led = false
     for e in events {
         if e.code == 56 { shift = e.down }
-        if e.code == 58 {
-            alt = e.down
-            if alt { number = 0; from_dos = false; led = false } else { push(mut out, if from_dos { 0xFFFD } else { windows_char(number) }) }
-        }
-        assert e.shift == shift && e.option == alt && !(shift && alt)
-        if !e.down || e.code == 56 || e.code == 58 { continue }
-        if alt {
-            let .Some(d) = keypad_digit(e.code) else { assert false; return out }
-            if number == 0 && d != 0 && !led { from_dos = true }
-            led = true
-            number = number * 10 + d
-        } else if e.code == 36 { out.push("\n") } else if e.code == 48 { out.push("\t") } else {
+        assert e.shift == shift
+        if !e.down || e.code == 56 { continue }
+        if e.code == 36 { out.push("\n") } else if e.code == 48 { out.push("\t") } else {
             for row in US { if row.0 == e.code { push(mut out, if shift { row.2 } else { row.1 }) } }
         }
     }
-    assert !shift && !alt
+    assert !shift
     out
 }
 
-test "given a password with every US symbol: should reach Windows unchanged" {
+/// What it writes when the characters of the events reach it, as in Unicode mode, and in Mac apps.
+fn by_characters(events: Vec<keys.Event>) -> str {
+    let out = ""
+    for e in events { if e.down && e.code != 56 { push(mut out, if e.code == 36 { 10 } else { e.ch }) } }
+    out
+}
+
+test "given a password with every US symbol: should arrive by its keys alone" {
     let text = r##"aB3!@#$%^&*()_+-=[]{}\|;:'",.<>/?`~ zZ"##
-    assert received(keys.plan(text, us(), .AltCode)?) == text
+    assert by_keys(keys.plan(text, us())?) == text && !keys.needs_characters(text, us())
 }
 
-test "given Portuguese: should reach Windows unchanged" {
-    let text = "Não dá pé: ação, à toa, você, Índio, avô, põe, último, ÇÃO, ü"
-    assert received(keys.plan(text, us(), .AltCode)?) == text
+test "given accents, quotes and an emoji: should arrive by the characters alone" {
+    let text = "Não dá: AÇÃO, “você”, 10 € 😀"
+    assert keys.needs_characters(text, us())
+    assert by_characters(keys.plan(text, keys.Layout.new())?) == text
+    assert by_characters(keys.plan(text, us())?) == text
 }
 
-test "given everything Windows-1252 adds: should reach Windows unchanged" {
-    assert received(keys.plan(WINDOWS, us(), .AltCode)?) == WINDOWS
+test "given characters to carry: should never hold Shift" {
+    for e in keys.plan("Ação @", keys.Layout.new())? { assert !e.shift && e.code == 0 }
 }
 
 test "given line breaks of every kind and tabs: should press Return once each and Tab" {
-    assert received(keys.plan("a\r\nb\nc\rd\n\ne\tf", us(), .AltCode)?) == "a\nb\nc\nd\n\ne\tf"
+    let text = "a\r\nb\nc\rd\n\ne\tf"
+    assert by_keys(keys.plan(text, us())?) == "a\nb\nc\nd\n\ne\tf" && !keys.needs_characters(text, us())
 }
 
-test "given any typeable text: should reach Windows unchanged" (seed: u64, mut t: std.Tape) {
+test "given any text of US keys: should arrive both ways" (seed: u64, mut t: std.Tape) {
     let text = ""
-    for _ in 0..t.pick(60) {
-        match t.pick(4) {
-            0 => push(mut text, 0xA0 + t.pick(96).to_u32())
-            1 => {
-                let skip = t.pick(27)
-                let i: u64 = 0
-                for ch in WINDOWS.chars() { if i == skip { push(mut text, ch) }; i += 1 }
-            }
-            _ => push(mut text, 0x20 + t.pick(95).to_u32())
-        }
-    }
-    assert received(keys.plan(text, us(), .AltCode)?) == text
+    for _ in 0..t.pick(60) { push(mut text, 0x20 + t.pick(95).to_u32()) }
+    let events = keys.plan(text, us())?
+    assert by_keys(events) == text && by_characters(events) == text
 }
 
-test "given an emoji for Windows: should type nothing and name it" {
-    let got = try keys.plan("senha 😀", us(), .AltCode)
-    assert got is .Err(keys.Unreachable { ch: 0x1F600 })
-}
-
-test "given an emoji for a Mac app: should attach it to an event" {
-    let events = keys.plan("😀", us(), .Payload)?
-    assert events.len() == 2 && events[0] == keys.Event { code: 0, down: true, ch: 0x1F600 }
-}
-
-test "given a control character: should type nothing" {
+test "given a control character: should type nothing and name it" {
     for ch in [0u32, 27, 127, 0x85] {
-        let text = ""
+        let text = "ab"
         push(mut text, ch)
-        assert (try keys.plan(text, us(), .Payload)) is .Err(_)
+        assert (try keys.plan(text, us())) is .Err(keys.Unreachable { ch: found }) && found == ch
     }
 }
 
-test "given no text: should press nothing" { assert keys.plan("", us(), .AltCode)?.is_empty() }
+test "given no text: should press nothing" { assert keys.plan("", us())?.is_empty() }

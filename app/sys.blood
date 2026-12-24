@@ -44,6 +44,8 @@ pub shareable extern service Mac {
     @c_symbol("tecla_changed") fn at_changed() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("tecla_command") fn at_command() -> std.ffi.CFn<fn(Obj, Obj, Obj, Obj) -> bool>
     @c_symbol("tecla_left") fn at_left() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("tecla_toggle") fn at_toggle() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
+    @c_symbol("tecla_restore") fn at_restore() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_tick") fn at_tick() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_hotkey") fn at_hotkey() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
 

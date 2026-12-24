@@ -3,11 +3,10 @@ namespace tecla
 
 const WIDE: f64 = 460.0
 const HIGH: f64 = 128.0
-const REMOTE_DESKTOP: str = "com.microsoft.rdc.macos"
 
 /// Why nothing was typed.
 @derive(Copy, Eq, Show)
-pub enum Trouble { NoPermission, CapsLock, Unreachable { ch: u32 }, NothingCopied }
+pub enum Trouble { NoPermission, CapsLock, Unreachable { ch: u32 }, NoUnicodeMode, NothingCopied }
 
 priv fn characters(n: u64) -> str { if n == 1 { "1 caractere" } else { "$n caracteres" } }
 
@@ -29,12 +28,10 @@ pub fn explain(t: Trouble) -> str {
             if std.text.Char.check(ch) is .Some(c) { std.text.push_char(mut shown, c) }
             "Não dá para digitar “$shown” aí. Nada foi digitado"
         }
+        .NoUnicodeMode => "Com acento, só com Keyboard Mode > Unicode no Windows App"
         .NothingCopied => "Nada copiado. Dite, cole ou digite acima"
     }
 }
-
-/// A Windows session gets Alt codes. Any other app is taken for a Mac app.
-pub fn reach_for(bundle: str) -> keys.Reach { if bundle == REMOTE_DESKTOP { .AltCode } else { .Payload } }
 
 priv fn length(s: str) -> u64 { let n: u64 = 0; for _ in s.chars() { n += 1 }; n }
 
@@ -175,7 +172,7 @@ pub fn toggle() needs { Mac, Keyboard, std.Unsafe } {
     if is_typing() { stop_typing() } else if Mac.is_visible(p.panel) { close_panel(p); give_back() } else { open_panel() }
 }
 
-priv fn submit(p: Parts) needs { Mac, Keyboard, std.Unsafe } fails { Trouble } {
+priv fn submit(p: Parts) needs { Mac, Keyboard, Menus, std.Unsafe } fails { Trouble } {
     let typed = field_text(p)
     let line = if typed.is_empty() { copied_text() } else { typed }
     if line.is_empty() { fail .NothingCopied }
@@ -183,10 +180,14 @@ priv fn submit(p: Parts) needs { Mac, Keyboard, std.Unsafe } fails { Trouble } {
     if caps_lock_on() { fail .CapsLock }
     let .Some(app) = state().previous else { return }
     let bundle = if Mac.bundle_id(app) is .Some(id) { str_of(id) ?? "" } else { "" }
-    let plan = keys.plan(line, active_layout(), reach_for(bundle)) catch { keys.Unreachable { ch } => fail .Unreachable { ch } }
+    let pid = Mac.pid_of(app)
+    let layout = active_layout()
+    let way = if bundle == REMOTE_DESKTOP { delivery(keyboard_mode(pid), keys.needs_characters(line, layout)) } else { Delivery.Keys }
+    if way == .Stuck { fail .NoUnicodeMode }
+    let plan = keys.plan(line, if way == .Keys { layout } else { keys.Layout.new() }) catch { keys.Unreachable { ch } => fail .Unreachable { ch } }
     close_panel(p)
     give_back()
-    start_typing(plan, Mac.pid_of(app))
+    start_typing(plan, pid, way)
 }
 
 @c_fn("tecla_changed")
@@ -197,7 +198,7 @@ pub fn on_changed(_me: Obj, _cmd: Obj, _note: Obj) {
 /// Enter and Escape. Everything else, Shift+Enter too, is the field's own business.
 @c_fn("tecla_command")
 pub fn on_command(_me: Obj, _cmd: Obj, _view: Obj, command: Obj) -> bool {
-    provide { std.Unsafe, Mac, Keyboard } {
+    provide { std.Unsafe, Mac, Keyboard, Menus } {
         let .Some(p) = state().parts else { return false }
         if command == Mac.sel(c"cancelOperation:") { close_panel(p); give_back(); return true }
         if command != Mac.sel(c"insertNewline:") { return false }
