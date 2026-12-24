@@ -1,0 +1,215 @@
+/// The panel: one field and one line that says what Enter will do.
+namespace tecla
+
+const WIDE: f64 = 460.0
+const HIGH: f64 = 128.0
+const REMOTE_DESKTOP: str = "com.microsoft.rdc.macos"
+
+/// Why nothing was typed.
+@derive(Copy, Eq, Show)
+pub enum Trouble { NoPermission, CapsLock, Unreachable { ch: u32 }, NothingCopied }
+
+priv fn characters(n: u64) -> str { if n == 1 { "1 caractere" } else { "$n caracteres" } }
+
+/// What the line says. `field` and `copied` are lengths: the clipboard may hold a password, so its text is
+/// never shown.
+pub fn hint(field: u64, copied: u64, target: str) -> str {
+    if field > 0 { return "Enter digita em $target · Shift+Enter quebra a linha" }
+    if copied > 0 { return "Enter digita o que você copiou (${characters(copied)}) em $target" }
+    "Nada copiado. Dite, cole ou digite acima"
+}
+
+pub fn explain(t: Trouble) -> str {
+    match t {
+        .NoPermission => "Falta a permissão de Acessibilidade"
+        .CapsLock => "Caps Lock ligado. Desligue e aperte Enter de novo"
+        .Unreachable { ch } => {
+            if ch < 0x20 || (ch >= 0x7F && ch < 0xA0) { return "Há um caractere invisível que não dá para digitar. Nada foi digitado" }
+            let shown = ""
+            if std.text.Char.check(ch) is .Some(c) { std.text.push_char(mut shown, c) }
+            "Não dá para digitar “$shown” aí. Nada foi digitado"
+        }
+        .NothingCopied => "Nada copiado. Dite, cole ou digite acima"
+    }
+}
+
+/// A Windows session gets Alt codes. Any other app is taken for a Mac app.
+pub fn reach_for(bundle: str) -> keys.Reach { if bundle == REMOTE_DESKTOP { .AltCode } else { .Payload } }
+
+priv fn length(s: str) -> u64 { let n: u64 = 0; for _ in s.chars() { n += 1 }; n }
+
+priv fn copied_text() -> str needs { Mac, std.Unsafe } {
+    let .Some(s) = Mac.copied(Mac.pasteboard(Mac.pasteboard_class()), text(c"public.utf8-plain-text")) else { return "" }
+    str_of(s) ?? ""
+}
+
+priv fn field_text(p: Parts) -> str needs { Mac, std.Unsafe } { str_of(Mac.typed(p.field)) ?? "" }
+
+priv fn previous_name() -> str needs { Mac, std.Unsafe } {
+    if state().previous is .Some(app) { if Mac.name_of(app) is .Some(name) { return str_of(name) ?? "" } }
+    "outro app"
+}
+
+priv fn say(p: Parts, line: str, allow: bool) needs { Mac } {
+    Mac.set_label(p.hint, text_of(line))
+    Mac.set_hidden(p.allow, !allow)
+}
+
+priv fn refresh(p: Parts) needs { Mac, std.Unsafe } {
+    let typed = length(field_text(p))
+    Mac.set_hidden(p.placeholder, typed > 0)
+    say(p, hint(typed, if typed > 0 { 0 } else { length(copied_text()) }, previous_name()), false)
+}
+
+priv fn label(line: Obj, size: f64, color: Obj, move frame: Rect) -> Obj needs { Mac } {
+    let l = Mac.label(Mac.label_class(), line)
+    Mac.set_font(l, Mac.font(Mac.font_class(), size))
+    Mac.set_color(l, color)
+    Mac.set_cut(l, 5)
+    Mac.set_frame(l, move frame)
+    l
+}
+
+/// Everything macOS would change in a text, off: this field may hold a password.
+priv fn plain(field: Obj) needs { Mac } {
+    Mac.set_rich(field, false)
+    Mac.set_corrections(field, 0)
+    Mac.set_quotes(field, false)
+    Mac.set_dashes(field, false)
+    Mac.set_replacing(field, false)
+    Mac.set_spelling(field, false)
+    Mac.set_checking(field, false)
+}
+
+pub fn build_panel(icon: Obj) -> Parts needs { Mac } {
+    let all = Rect { x: 0.0, y: 0.0, w: WIDE, h: HIGH }
+    // A title bar nobody sees gives the panel its round corners, its shadow, and the right to the keyboard.
+    let panel = Mac.init_window(Mac.alloc(Mac.panel_class()), all, 1 | 32768, 2, false)
+    Mac.set_release(panel, false)
+    Mac.clear_titlebar(panel, true)
+    Mac.set_title_visibility(panel, 1)
+    Mac.drag_anywhere(panel, true)
+    Mac.set_hides(panel, false)
+    Mac.set_animation(panel, 2)
+    Mac.set_level(panel, 25)
+    // On the space in use, over full screen apps.
+    Mac.set_behavior(panel, 2 | 256)
+    let glass = Mac.init_view(Mac.alloc(Mac.glass_class()), all)
+    Mac.set_material(glass, 6)
+    Mac.set_state(glass, 1)
+    Mac.set_content(panel, glass)
+
+    let scroll = Mac.scrolling_text(Mac.text_class())
+    Mac.set_frame(scroll, Rect { x: 13.0, y: 40.0, w: WIDE - 26.0, h: 74.0 })
+    Mac.set_opaque(scroll, false)
+    let field = Mac.document(scroll)
+    Mac.set_opaque(field, false)
+    Mac.set_font(field, Mac.font(Mac.font_class(), 16.0))
+    Mac.set_undo(field, true)
+    plain(field)
+    Mac.set_delegate(field, me())
+    let faint = Mac.faint(Mac.color_class())
+    let quiet = Mac.quiet(Mac.color_class())
+    let placeholder = label(text(c"Dite, cole ou digite aqui"), 16.0, faint, Rect { x: 16.0, y: 93.0, w: WIDE - 32.0, h: 21.0 })
+    let line = label(text(c""), 12.0, quiet, Rect { x: 16.0, y: 14.0, w: WIDE - 32.0, h: 16.0 })
+    let allow = Mac.button(Mac.button_class(), text(c"Liberar…"), me(), Mac.sel(c"allow:"))
+    Mac.set_frame(allow, Rect { x: WIDE - 106.0, y: 7.0, w: 92.0, h: 28.0 })
+    for v in [scroll, placeholder, line, allow] { Mac.add_view(glass, v) }
+    Mac.set_delegate(panel, me())
+    Parts { icon, panel, field, placeholder, hint: line, allow }
+}
+
+pub fn holds(r: Rect, p: Point) -> bool { p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h }
+
+/// Centred in the upper third of the screen the mouse is on.
+priv fn place(panel: Obj) needs { Mac } {
+    let mouse = Mac.mouse(Mac.event_class())
+    let screens = Mac.screens(Mac.screen_class())
+    for i in 0..Mac.count(screens) {
+        let screen = Mac.at(screens, i)
+        if i > 0 && !holds(Mac.frame(screen), mouse) { continue }
+        let room = Mac.visible_frame(screen)
+        Mac.move_to(panel, Point { x: room.x + (room.w - WIDE) / 2.0, y: room.y + room.h * 0.72 })
+    }
+}
+
+/// Makes tecla the active app, because that is where dictation gets pasted.
+pub fn open_panel() needs { Mac, std.Unsafe } {
+    let .Some(p) = state().parts else { return }
+    if front_app() is .Some(app) {
+        if Mac.pid_of(app) != Mac.own_pid() {
+            if state().previous is .Some(old) { Mac.release(old) }
+            keep_previous(.Some(Mac.retain(app)))
+        }
+    }
+    refresh(p)
+    place(p.panel)
+    Mac.activate(Mac.app(Mac.app_class()), true)
+    Mac.show(p.panel, .None)
+    let _ = Mac.focus(p.panel, p.field)
+}
+
+/// Hides the panel and forgets what was in it.
+priv fn close_panel(p: Parts) needs { Mac, std.Unsafe } {
+    Mac.set_typed(p.field, text(c""))
+    if Mac.undo(p.field) is .Some(u) { Mac.forget_undo(u) }
+    Mac.hide(p.panel, .None)
+}
+
+priv fn give_back() needs { Mac, std.Unsafe } {
+    let .Some(app) = state().previous else { return }
+    Mac.yield_to(Mac.app(Mac.app_class()), app)
+    let _ = Mac.bring_forward(app, 0)
+}
+
+/// The shortcut opens the panel, closes it, or stops typing.
+pub fn toggle() needs { Mac, Keyboard, std.Unsafe } {
+    let .Some(p) = state().parts else { return }
+    if is_typing() { stop_typing() } else if Mac.is_visible(p.panel) { close_panel(p); give_back() } else { open_panel() }
+}
+
+priv fn submit(p: Parts) needs { Mac, Keyboard, std.Unsafe } fails { Trouble } {
+    let typed = field_text(p)
+    let line = if typed.is_empty() { copied_text() } else { typed }
+    if line.is_empty() { fail .NothingCopied }
+    if !may_type() { fail .NoPermission }
+    if caps_lock_on() { fail .CapsLock }
+    let .Some(app) = state().previous else { return }
+    let bundle = if Mac.bundle_id(app) is .Some(id) { str_of(id) ?? "" } else { "" }
+    let plan = keys.plan(line, active_layout(), reach_for(bundle)) catch { keys.Unreachable { ch } => fail .Unreachable { ch } }
+    close_panel(p)
+    give_back()
+    start_typing(plan, Mac.pid_of(app))
+}
+
+@c_fn("tecla_changed")
+pub fn on_changed(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac } { if state().parts is .Some(p) { refresh(p) } }
+}
+
+/// Enter and Escape. Everything else, Shift+Enter too, is the field's own business.
+@c_fn("tecla_command")
+pub fn on_command(_me: Obj, _cmd: Obj, _view: Obj, command: Obj) -> bool {
+    provide { std.Unsafe, Mac, Keyboard } {
+        let .Some(p) = state().parts else { return false }
+        if command == Mac.sel(c"cancelOperation:") { close_panel(p); give_back(); return true }
+        if command != Mac.sel(c"insertNewline:") { return false }
+        if Mac.current_event(Mac.app(Mac.app_class())) is .Some(e) { if (Mac.held(e) & 0x20000) != 0 { return false } }
+        try { submit(p)? } catch { t => say(p, explain(t), t == .NoPermission) }
+        true
+    }
+}
+
+/// A click elsewhere closes it.
+@c_fn("tecla_left")
+pub fn on_left(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac } { if state().parts is .Some(p) { if Mac.is_visible(p.panel) { close_panel(p) } } }
+}
+
+@c_fn("tecla_allow")
+pub fn on_allow(_me: Obj, _cmd: Obj, _sender: Obj) {
+    provide { Mac, Keyboard } {
+        ask_to_type()
+        let _ = Mac.open_url(Mac.workspace(Mac.workspace_class()), Mac.url(Mac.url_class(), text(c"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")))
+    }
+}

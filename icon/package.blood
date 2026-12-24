@@ -1,0 +1,8 @@
+Package {
+    name: "icon"
+    entry: "icon.main"
+    ffi: Ffi {
+        symbols: ["*"]
+        macos: Link { frameworks: ["CoreGraphics", "ImageIO", "CoreFoundation"] }
+    }
+}

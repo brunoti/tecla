@@ -1,0 +1,21 @@
+namespace tecla
+
+test "given an empty field: should say how much is copied and where it goes" {
+    assert tecla.hint(0, 31, "Windows App") == "Enter digita o que você copiou (31 caracteres) em Windows App"
+    assert tecla.hint(0, 1, "Windows App") == "Enter digita o que você copiou (1 caractere) em Windows App"
+    assert tecla.hint(0, 0, "Windows App") == "Nada copiado. Dite, cole ou digite acima"
+}
+
+test "given text in the field: should say Enter types that" {
+    assert tecla.hint(5, 31, "Windows App") == "Enter digita em Windows App · Shift+Enter quebra a linha"
+}
+
+test "given a character that can't be typed: should name it, or say it can't be seen" {
+    assert tecla.explain(.Unreachable { ch: 0x1F600 }) == "Não dá para digitar “😀” aí. Nada foi digitado"
+    assert tecla.explain(.Unreachable { ch: 7 }) == "Há um caractere invisível que não dá para digitar. Nada foi digitado"
+}
+
+test "given the Windows App: should use Alt codes, and attach characters for Mac apps" {
+    assert tecla.reach_for("com.microsoft.rdc.macos") == .AltCode
+    assert tecla.reach_for("com.apple.TextEdit") == .Payload
+}

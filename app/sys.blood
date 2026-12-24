@@ -1,15 +1,197 @@
-/// Everything tecla calls in macOS, declared once.
+/// Everything tecla calls in macOS outside the keyboard, declared once. After the way birror does it
+/// (github.com/maria-rcks/birror, MIT).
 namespace tecla
 
 /// Any Objective-C object, class or selector, or a Core Foundation reference. Blood stops the program if
 /// one is nil, so whatever may be nil is an `Option`.
-@derive(Copy) @repr(transparent)
+@derive(Copy, Eq) @repr(transparent)
 pub struct Obj { priv raw: u64 }
+@repr(C) @derive(Copy)
+pub struct Point { x: f64, y: f64 }
+@repr(C) @derive(Copy)
+pub struct Size { w: f64, h: f64 }
+@repr(C) @derive(Copy)
+pub struct Rect { x: f64, y: f64, w: f64, h: f64 }
+@repr(C) @derive(Copy)
+pub struct HotKeyId { signature: u32, id: u32 }
+@repr(C) @derive(Copy)
+pub struct EventType { class: u32, kind: u32 }
 
 pub shareable extern service Mac {
+    // the runtime
     fn sel(name: std.ffi.CStr) -> Obj = "sel_registerName"
+    fn new_class(parent: Obj, name: std.ffi.CStr, extra: u64) -> Obj = "objc_allocateClassPair"
+    fn add_method(cls: Obj, name: Obj, code: u64, types: std.ffi.CStr) -> bool = "class_addMethod"
+    fn finish_class(cls: Obj) = "objc_registerClassPair"
+    fn room(o: Obj) -> u64 = "object_getIndexedIvars"
+    fn calloc(count: u64, size: u64) -> u64 = "calloc"
+    fn free(at: u64) = "free"
+    fn pool_push() -> u64 = "objc_autoreleasePoolPush"
+    fn pool_pop(pool: u64) = "objc_autoreleasePoolPop"
+    @objc_class("NSObject") fn object_class() -> Obj
+    @objc("alloc") fn alloc(cls: Obj) -> Obj
+    @objc("new") fn new(cls: Obj) -> Obj
+    @objc("retain") fn retain(o: Obj) -> Obj
+    @objc("release") fn release(o: Obj)
+    @objc("performSelector:withObject:afterDelay:") fn after(o: Obj, sel: Obj, arg: Option<Obj>, seconds: f64)
+
+    // our handlers
+    @c_symbol("tecla_open") fn at_open() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
+    @c_symbol("tecla_reopen") fn at_reopen() -> std.ffi.CFn<fn(Obj, Obj, Obj, bool) -> bool>
+    @c_symbol("tecla_login") fn at_login() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("tecla_allow") fn at_allow() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("tecla_changed") fn at_changed() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("tecla_command") fn at_command() -> std.ffi.CFn<fn(Obj, Obj, Obj, Obj) -> bool>
+    @c_symbol("tecla_left") fn at_left() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("tecla_tick") fn at_tick() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
+    @c_symbol("tecla_hotkey") fn at_hotkey() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+
+    // the global shortcut
+    fn app_target() -> Obj = "GetApplicationEventTarget"
+    fn add_handler(target: Obj, call: std.ffi.CFn<fn(u64, u64, u64) -> i32>, count: u64, @ptr kinds: [EventType], data: u64, mut out: u64) -> i32 = "InstallEventHandler"
+    fn add_hotkey(code: u32, mods: u32, move id: HotKeyId, target: Obj, options: u32, mut out: u64) -> i32 = "RegisterEventHotKey"
+
+    // text
+    @objc_class("NSString") fn string_class() -> Obj
+    @objc("stringWithUTF8String:") fn string(cls: Obj, text: std.ffi.CStr) -> Obj
+    @objc("precomposedStringWithCanonicalMapping") fn composed(s: Obj) -> Obj
+    @objc("dataUsingEncoding:") fn encoded(s: Obj, encoding: u64) -> Option<Obj>
+    fn data_bytes(data: Obj) -> u64 = "CFDataGetBytePtr"
+    fn data_length(data: Obj) -> i64 = "CFDataGetLength"
+    @objc_class("NSPasteboard") fn pasteboard_class() -> Obj
+    @objc("generalPasteboard") fn pasteboard(cls: Obj) -> Obj
+    @objc("stringForType:") fn copied(p: Obj, kind: Obj) -> Option<Obj>
+
+    // apps
+    @objc_class("NSApplication") fn app_class() -> Obj
+    @objc("sharedApplication") fn app(cls: Obj) -> Obj
+    @objc("setActivationPolicy:") fn set_policy(app: Obj, policy: i64) -> bool
+    @objc("setDelegate:") fn set_delegate(o: Obj, d: Obj)
+    @objc("delegate") fn delegate(app: Obj) -> Obj
+    @objc("setMainMenu:") fn set_main_menu(app: Obj, menu: Obj)
+    @objc("activateIgnoringOtherApps:") fn activate(app: Obj, always: bool)
+    @objc("yieldActivationToApplication:") fn yield_to(app: Obj, other: Obj)
+    @objc("currentEvent") fn current_event(app: Obj) -> Option<Obj>
+    @objc("modifierFlags") fn held(event: Obj) -> u64
+    @objc("run") fn run(app: Obj)
     @objc_class("NSWorkspace") fn workspace_class() -> Obj
     @objc("sharedWorkspace") fn workspace(cls: Obj) -> Obj
     @objc("frontmostApplication") fn front_app(w: Obj) -> Option<Obj>
+    @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool
+    @objc_class("NSURL") fn url_class() -> Obj
+    @objc("URLWithString:") fn url(cls: Obj, text: Obj) -> Obj
     @objc("processIdentifier") fn pid_of(app: Obj) -> i32
+    @objc("bundleIdentifier") fn bundle_id(app: Obj) -> Option<Obj>
+    @objc("localizedName") fn name_of(app: Obj) -> Option<Obj>
+    @objc("activateWithOptions:") fn bring_forward(app: Obj, options: u64) -> bool
+    fn own_pid() -> i32 = "getpid"
+    fn beep() = "NSBeep"
+
+    // opening at login
+    @objc_class("SMAppService") fn login_class() -> Obj
+    @objc("mainAppService") fn login(cls: Obj) -> Obj
+    @objc("status") fn login_status(s: Obj) -> i64
+    @objc("registerAndReturnError:") fn login_on(s: Obj, error: u64) -> bool
+    @objc("unregisterAndReturnError:") fn login_off(s: Obj, error: u64) -> bool
+
+    // menus
+    @objc_class("NSStatusBar") fn bar_class() -> Obj
+    @objc("systemStatusBar") fn bar(cls: Obj) -> Obj
+    @objc("statusItemWithLength:") fn new_item(bar: Obj, length: f64) -> Obj
+    @objc("button") fn button_of(item: Obj) -> Obj
+    @objc("setMenu:") fn set_menu(item: Obj, menu: Obj)
+    @objc("setImage:") fn set_image(button: Obj, image: Obj)
+    @objc_class("NSImage") fn image_class() -> Obj
+    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(cls: Obj, name: Obj, spoken: Obj) -> Option<Obj>
+    @objc_class("NSMenu") fn menu_class() -> Obj
+    @objc_class("NSMenuItem") fn menu_item_class() -> Obj
+    @objc("initWithTitle:") fn init_menu(m: Obj, title: Obj) -> Obj
+    @objc("addItemWithTitle:action:keyEquivalent:") fn add_entry(m: Obj, title: Obj, action: Option<Obj>, key: Obj) -> Obj
+    @objc("setKeyEquivalentModifierMask:") fn set_entry_mods(i: Obj, mods: u64)
+    @objc("separatorItem") fn separator(cls: Obj) -> Obj
+    @objc("addItem:") fn add_item(m: Obj, item: Obj)
+    @objc("setSubmenu:") fn set_submenu(i: Obj, m: Obj)
+    @objc("setState:") fn set_state(o: Obj, state: i64)
+
+    // the panel
+    @objc_class("NSPanel") fn panel_class() -> Obj
+    @objc("initWithContentRect:styleMask:backing:defer:") fn init_window(w: Obj, move frame: Rect, style: u64, backing: u64, later: bool) -> Obj
+    @objc("setTitlebarAppearsTransparent:") fn clear_titlebar(w: Obj, on: bool)
+    @objc("setTitleVisibility:") fn set_title_visibility(w: Obj, kind: i64)
+    @objc("setMovableByWindowBackground:") fn drag_anywhere(w: Obj, on: bool)
+    @objc("setReleasedWhenClosed:") fn set_release(w: Obj, on: bool)
+    @objc("setHidesOnDeactivate:") fn set_hides(w: Obj, on: bool)
+    @objc("setAnimationBehavior:") fn set_animation(w: Obj, kind: i64)
+    @objc("setLevel:") fn set_level(w: Obj, level: i64)
+    @objc("setCollectionBehavior:") fn set_behavior(w: Obj, flags: u64)
+    @objc("setContentView:") fn set_content(w: Obj, v: Obj)
+    @objc("setFrameOrigin:") fn move_to(w: Obj, move at: Point)
+    @objc("makeKeyAndOrderFront:") fn show(w: Obj, sender: Option<Obj>)
+    @objc("orderOut:") fn hide(w: Obj, sender: Option<Obj>)
+    @objc("isVisible") fn is_visible(w: Obj) -> bool
+    @objc("makeFirstResponder:") fn focus(w: Obj, v: Obj) -> bool
+    @objc_class("NSEvent") fn event_class() -> Obj
+    @objc("mouseLocation") fn mouse(cls: Obj) -> Point
+    @objc_class("NSScreen") fn screen_class() -> Obj
+    @objc("screens") fn screens(cls: Obj) -> Obj
+    @objc("visibleFrame") fn visible_frame(s: Obj) -> Rect
+    @objc("frame") fn frame(o: Obj) -> Rect
+    @objc("count") fn count(list: Obj) -> u64
+    @objc("objectAtIndex:") fn at(list: Obj, i: u64) -> Obj
+
+    // what is in it
+    @objc_class("NSVisualEffectView") fn glass_class() -> Obj
+    @objc("initWithFrame:") fn init_view(v: Obj, move frame: Rect) -> Obj
+    @objc("setMaterial:") fn set_material(v: Obj, kind: i64)
+    @objc("setFrame:") fn set_frame(v: Obj, move frame: Rect)
+    @objc("addSubview:") fn add_view(v: Obj, child: Obj)
+    @objc("setHidden:") fn set_hidden(v: Obj, on: bool)
+    @objc_class("NSFont") fn font_class() -> Obj
+    @objc("systemFontOfSize:") fn font(cls: Obj, size: f64) -> Obj
+    @objc_class("NSColor") fn color_class() -> Obj
+    @objc("secondaryLabelColor") fn quiet(cls: Obj) -> Obj
+    @objc("placeholderTextColor") fn faint(cls: Obj) -> Obj
+    @objc_class("NSTextField") fn label_class() -> Obj
+    @objc("labelWithString:") fn label(cls: Obj, text: Obj) -> Obj
+    @objc("setStringValue:") fn set_label(l: Obj, text: Obj)
+    @objc("setTextColor:") fn set_color(l: Obj, color: Obj)
+    @objc("setFont:") fn set_font(l: Obj, font: Obj)
+    @objc("setLineBreakMode:") fn set_cut(l: Obj, kind: u64)
+    @objc_class("NSButton") fn button_class() -> Obj
+    @objc("buttonWithTitle:target:action:") fn button(cls: Obj, title: Obj, target: Obj, action: Obj) -> Obj
+    @objc_class("NSTextView") fn text_class() -> Obj
+    @objc("scrollableTextView") fn scrolling_text(cls: Obj) -> Obj
+    @objc("documentView") fn document(scroll: Obj) -> Obj
+    @objc("setDrawsBackground:") fn set_opaque(v: Obj, on: bool)
+    @objc("setRichText:") fn set_rich(v: Obj, on: bool)
+    @objc("setAllowsUndo:") fn set_undo(v: Obj, on: bool)
+    @objc("undoManager") fn undo(v: Obj) -> Option<Obj>
+    @objc("removeAllActions") fn forget_undo(u: Obj)
+    @objc("setEnabledTextCheckingTypes:") fn set_corrections(v: Obj, kinds: u64)
+    @objc("setAutomaticQuoteSubstitutionEnabled:") fn set_quotes(v: Obj, on: bool)
+    @objc("setAutomaticDashSubstitutionEnabled:") fn set_dashes(v: Obj, on: bool)
+    @objc("setAutomaticTextReplacementEnabled:") fn set_replacing(v: Obj, on: bool)
+    @objc("setAutomaticSpellingCorrectionEnabled:") fn set_spelling(v: Obj, on: bool)
+    @objc("setContinuousSpellCheckingEnabled:") fn set_checking(v: Obj, on: bool)
+    @objc("string") fn typed(v: Obj) -> Obj
+    @objc("setString:") fn set_typed(v: Obj, text: Obj)
 }
+
+pub fn text(s: std.ffi.CStr) -> Obj needs { Mac } { Mac.string(Mac.string_class(), s) }
+
+/// An NSString of `s`, for text made while running. It has no zero bytes in it.
+pub fn text_of(s: str) -> Obj needs { Mac } {
+    provide { std.mem.Arena } { Mac.string(Mac.string_class(), std.ffi.CStr.from_str(s) ?? c"") }
+}
+
+/// The text of an NSString, with accents joined to their letters. None if it isn't valid Unicode.
+pub fn str_of(s: Obj) -> Option<str> needs { Mac, std.Unsafe } {
+    let .Some(data) = Mac.encoded(Mac.composed(s), 4) else { return .None }
+    let bytes: Vec<u8> = []
+    let from = std.ffi.Ptr.from_raw<u8>(Mac.data_bytes(data))
+    for i in 0..Mac.data_length(data).to_u64() { bytes.push(from.read_at(i)) }
+    let made = try std.text.from_utf8(bytes)
+    move made.ok()
+}
+
+pub fn front_app() -> Option<Obj> needs { Mac } { Mac.front_app(Mac.workspace(Mac.workspace_class())) }

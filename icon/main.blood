@@ -1,0 +1,60 @@
+/// Draws tecla's icon, a key cap with a T, into one PNG per size:
+///   icon DIR
+namespace icon
+
+@derive(Copy) @repr(transparent)
+pub struct Ref { priv raw: u64 }
+@repr(C) @derive(Copy)
+pub struct Rect { x: f64, y: f64, w: f64, h: f64 }
+
+pub extern service Draw {
+    fn colors() -> Ref = "CGColorSpaceCreateDeviceRGB"
+    fn canvas(at: u64, w: u64, h: u64, bits: u64, row: u64, colors: Ref, kind: u32) -> Ref = "CGBitmapContextCreate"
+    fn color(c: Ref, r: f64, g: f64, b: f64, a: f64) = "CGContextSetRGBFillColor"
+    fn round(move area: Rect, across: f64, up: f64, change: u64) -> Ref = "CGPathCreateWithRoundedRect"
+    fn add(c: Ref, path: Ref) = "CGContextAddPath"
+    fn fill(c: Ref) = "CGContextFillPath"
+    fn picture(c: Ref) -> Ref = "CGBitmapContextCreateImage"
+    fn file(alloc: u64, @ptr path: [u8], length: i64, folder: bool) -> Ref = "CFURLCreateFromFileSystemRepresentation"
+    fn string(alloc: u64, s: std.ffi.CStr, encoding: u32) -> Ref = "CFStringCreateWithCString"
+    fn output(at: Ref, kind: Ref, count: u64, options: u64) -> Option<Ref> = "CGImageDestinationCreateWithURL"
+    fn put(o: Ref, image: Ref, options: u64) = "CGImageDestinationAddImage"
+    fn finish(o: Ref) -> bool = "CGImageDestinationFinalize"
+}
+
+/// A rounded box on a square of 100 by 100 with 0 at the bottom left.
+priv fn block(c: Ref, unit: f64, x: f64, y: f64, w: f64, h: f64, radius: f64) needs { Draw } {
+    Draw.add(c, Draw.round(Rect { x: x * unit, y: y * unit, w: w * unit, h: h * unit }, radius * unit, radius * unit, 0))
+    Draw.fill(c)
+}
+
+priv fn draw(size: u64) -> Ref needs { Draw } {
+    let c = Draw.canvas(0, size, size, 8, 0, Draw.colors(), 1)
+    let unit = size.to_f64() / 100.0
+    // The side of the key, its top, and the letter.
+    Draw.color(c, 0.58, 0.06, 0.13, 1.0)
+    block(c, unit, 10.0, 8.0, 80.0, 82.0, 19.0)
+    Draw.color(c, 0.90, 0.16, 0.24, 1.0)
+    block(c, unit, 10.0, 18.0, 80.0, 74.0, 19.0)
+    Draw.color(c, 1.0, 1.0, 1.0, 1.0)
+    block(c, unit, 30.0, 66.0, 40.0, 10.0, 2.0)
+    block(c, unit, 44.5, 34.0, 11.0, 41.0, 2.0)
+    Draw.picture(c)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Draw } {
+        let args = std.os.args()
+        if args.len() != 1 { std.sys.Stdio.eprintln("use: icon DIR"); return 2 }
+        for points in [16u64, 32, 128, 256, 512] {
+            for scale in [1u64, 2] {
+                let name = if scale == 1 { "icon_${points}x$points.png" } else { "icon_${points}x$points@2x.png" }
+                let path = std.path.join(args[0], name)
+                let .Some(out) = Draw.output(Draw.file(0, std.bytes.of_str(path), path.len().to_i64(), false), Draw.string(0, c"public.png", 0x0800_0100), 1, 0) else { return 1 }
+                Draw.put(out, draw(points * scale), 0)
+                if !Draw.finish(out) { return 1 }
+            }
+        }
+        0
+    }
+}

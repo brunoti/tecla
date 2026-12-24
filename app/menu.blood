@@ -1,0 +1,79 @@
+/// The icon in the menu bar, its menu, the shortcut, and the Edit menu nobody sees.
+namespace tecla
+
+const V: u32 = 9
+const CONTROL_OPTION: u32 = 0x1800
+const SHORTCUT_MODS: u64 = 0xC0000
+const COMMAND: u64 = 0x100000
+const COMMAND_SHIFT: u64 = 0x120000
+
+pub fn show_icon(busy: bool) needs { Mac, std.Unsafe } { if state().parts is .Some(p) { draw_icon(p.icon, busy) } }
+
+priv fn draw_icon(item: Obj, busy: bool) needs { Mac } {
+    if Mac.symbol(Mac.image_class(), text(if busy { c"keyboard.fill" } else { c"keyboard" }), text(c"tecla")) is .Some(image) {
+        Mac.set_image(Mac.button_of(item), image)
+    }
+}
+
+priv fn opens_at_login() -> bool needs { Mac } { Mac.login_status(Mac.login(Mac.login_class())) == 1 }
+
+pub fn build_icon() -> Obj needs { Mac } {
+    let item = Mac.retain(Mac.new_item(Mac.bar(Mac.bar_class()), -2.0))
+    draw_icon(item, false)
+    let menu = Mac.new(Mac.menu_class())
+    Mac.set_entry_mods(Mac.add_entry(menu, text(c"Abrir tecla"), .Some(Mac.sel(c"open:")), text(c"v")), SHORTCUT_MODS)
+    Mac.set_state(Mac.add_entry(menu, text(c"Abrir no login"), .Some(Mac.sel(c"login:")), text(c"")), if opens_at_login() { 1 } else { 0 })
+    Mac.add_item(menu, Mac.separator(Mac.menu_item_class()))
+    let _ = Mac.add_entry(menu, text(c"Sair"), .Some(Mac.sel(c"terminate:")), text(c""))
+    Mac.set_menu(item, menu)
+    item
+}
+
+/// ⌘V and its siblings only work in an app whose main menu has them, and dictation arrives as ⌘V.
+pub fn build_edit_menu() needs { Mac } {
+    let bar = Mac.new(Mac.menu_class())
+    let edit = Mac.init_menu(Mac.alloc(Mac.menu_class()), text(c"Editar"))
+    let entries = [
+        (c"Desfazer", c"undo:", c"z", COMMAND), (c"Refazer", c"redo:", c"z", COMMAND_SHIFT), (c"Recortar", c"cut:", c"x", COMMAND),
+        (c"Copiar", c"copy:", c"c", COMMAND), (c"Colar", c"paste:", c"v", COMMAND), (c"Selecionar Tudo", c"selectAll:", c"a", COMMAND),
+    ]
+    for e in entries { Mac.set_entry_mods(Mac.add_entry(edit, text(e.0), .Some(Mac.sel(e.1)), text(e.2)), e.3) }
+    Mac.set_submenu(Mac.add_entry(bar, text(c"Editar"), .None, text(c"")), edit)
+    Mac.set_main_menu(Mac.app(Mac.app_class()), bar)
+}
+
+/// ⌃⌥V, through Carbon because that needs no permission.
+pub fn listen() -> bool needs { Mac } {
+    let handler: u64 = 0
+    let key: u64 = 0
+    Mac.add_handler(Mac.app_target(), Mac.at_hotkey(), 1, [EventType { class: 0x6B65_7962, kind: 5 }], 0, mut handler) == 0
+        && Mac.add_hotkey(V, CONTROL_OPTION, HotKeyId { signature: 0x7465_636C, id: 1 }, Mac.app_target(), 0, mut key) == 0
+}
+
+@c_fn("tecla_hotkey")
+pub fn on_hotkey(_next: u64, _event: u64, _data: u64) -> i32 {
+    provide { std.Unsafe, Mac, Keyboard } { toggle() }
+    0
+}
+
+@c_fn("tecla_open")
+pub fn on_open(_me: Obj, _cmd: Obj, _sender: Option<Obj>) {
+    provide { std.Unsafe, Mac } { open_panel() }
+}
+
+/// Opening tecla again from Finder or Spotlight opens the panel.
+@c_fn("tecla_reopen")
+pub fn on_reopen(_me: Obj, _cmd: Obj, _app: Obj, _visible: bool) -> bool {
+    provide { std.Unsafe, Mac } { open_panel() }
+    false
+}
+
+@c_fn("tecla_login")
+pub fn on_login(_me: Obj, _cmd: Obj, entry: Obj) {
+    provide { Mac } {
+        let service = Mac.login(Mac.login_class())
+        let done = if opens_at_login() { Mac.login_off(service, 0) } else { Mac.login_on(service, 0) }
+        if !done { Mac.beep() }
+        Mac.set_state(entry, if opens_at_login() { 1 } else { 0 })
+    }
+}

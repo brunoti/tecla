@@ -26,6 +26,7 @@ pub shareable extern service Keyboard {
     fn post(tap: u32, e: Obj) = "CGEventPost"
     fn flags(e: Obj) -> u64 = "CGEventGetFlags"
     fn kind_of(e: Obj) -> u32 = "CGEventGetType"
+    fn held(state: i32) -> u64 = "CGEventSourceFlagsState"
     fn field(e: Obj, which: u32) -> i64 = "CGEventGetIntegerValueField"
 }
 
@@ -62,6 +63,12 @@ pub fn may_type() -> bool needs { Keyboard } { Keyboard.allowed() }
 
 /// Makes macOS ask for that permission.
 pub fn ask_to_type() needs { Keyboard } { let _ = Keyboard.ask() }
+
+/// Whether a finger is on Shift, Control, Option or Command. It would change what gets typed.
+pub fn modifier_held() -> bool needs { Keyboard } { (Keyboard.held(1) & 0x1E0000) != 0 }
+
+/// With Caps Lock on, a remote desktop turns every letter around.
+pub fn caps_lock_on() -> bool needs { Keyboard } { (Keyboard.held(1) & 0x10000) != 0 }
 
 /// The macOS event for `e`. Says exactly what is held, so that a key under the user's finger doesn't get in.
 pub fn mac_event(e: keys.Event) -> Option<Obj> needs { Keyboard } {

@@ -1,0 +1,50 @@
+namespace tecla
+
+const VM: i32 = 7
+const SLACK: i32 = 8
+
+/// Plays a plan of `count` events against the app in front at each tick. Gives the events sent.
+fn play(count: u64, fronts: [i32], holding: [bool]) -> (Vec<u64>, tecla.Step) {
+    let phase: tecla.Phase = .Waiting { target: VM, until: 1000 }
+    let sent: Vec<u64> = []
+    for i in 0..fronts.len() {
+        let (next, step) = tecla.tick(phase, count, fronts[i], holding[i], i)
+        if step is .Send { event } { sent.push(event) }
+        if step == .Finish || step == .GiveUp { return (sent, step) }
+        phase = next
+    }
+    (sent, .Look)
+}
+
+test "given the VM coming to the front: should send every event once, in order" {
+    let (sent, last) = play(3, [SLACK, VM, VM, VM, VM, VM], [false; 6])
+    assert sent.view_of() == [0u64, 1, 2] && last == .Finish
+}
+
+test "given another app coming to the front midway: should send nothing more" {
+    let (sent, last) = play(5, [VM, VM, VM, SLACK, VM, VM], [false; 6])
+    assert sent.view_of() == [0u64, 1] && last == .GiveUp
+}
+
+test "given a modifier still under a finger: should wait for it to go up" {
+    let (sent, last) = play(1, [VM, VM, VM, VM, VM], [true, true, false, false, false])
+    assert sent.view_of() == [0u64] && last == .Finish
+}
+
+test "given the VM never coming to the front: should give up without typing" {
+    assert tecla.tick(.Waiting { target: VM, until: 10 }, 3, SLACK, false, 11) == (.Idle, .GiveUp)
+    assert tecla.tick(.Waiting { target: VM, until: 10 }, 3, VM, true, 11) == (.Idle, .GiveUp)
+}
+
+test "given a stop at any point of a plan: should leave no key down" {
+    let layout = keys.Layout.new()
+    layout.add('A', keys.Key { code: 0, shift: true })
+    layout.add('b', keys.Key { code: 11, shift: false })
+    let plan = keys.plan("AbãA\n", layout, .AltCode)?
+    for stop in 1u64..=plan.len() {
+        let down: Vec<u16> = []
+        for i in 0..stop { if plan[i].down { down.push(plan[i].code) } else { down.retain { c => c != plan[i].code } } }
+        for e in tecla.let_go_after(plan[stop - 1]) { assert !e.down; down.retain { c => c != e.code } }
+        assert down.is_empty()
+    }
+}

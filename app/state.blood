@@ -1,0 +1,48 @@
+/// What tecla knows while it runs.
+namespace tecla
+
+/// The parts of the interface, made once at the start.
+@derive(Copy)
+pub struct Parts { icon: Obj, panel: Obj, field: Obj, placeholder: Obj, hint: Obj, allow: Obj }
+
+/// Where typing stands.
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    Idle
+    /// Until `target` is in front and no modifier key is held, but not longer than `until`.
+    Waiting { target: i32, until: u64 }
+    /// Event `next` of the plan comes next.
+    Typing { target: i32, next: u64 }
+}
+
+/// The plan being typed, outside of Blood's own memory because it lives from one timer to the next.
+@derive(Copy)
+pub struct Tape { at: u64, count: u64 }
+
+@derive(Copy)
+pub struct State {
+    parts: Option<Parts>
+    /// The app that was in front when the panel opened.
+    previous: Option<Obj>
+    phase: Phase
+    tape: Tape
+}
+
+/// The app's delegate. Its extra room holds the one `State`.
+pub fn me() -> Obj needs { Mac } { Mac.delegate(Mac.app(Mac.app_class())) }
+
+priv fn slot() -> std.ffi.MutPtr<State> needs { Mac, std.Unsafe } { std.ffi.MutPtr.from_raw<State>(Mac.room(me())) }
+
+pub fn state() -> State needs { Mac, std.Unsafe } { slot().read() }
+
+/// The delegate is new: nothing is known yet.
+pub fn begin_state() needs { Mac, std.Unsafe } {
+    slot().write(State { parts: .None, previous: .None, phase: .Idle, tape: Tape { at: 0, count: 0 } })
+}
+
+// Each writes one thing and calls nothing in between, so a handler that macOS runs inside another one can't
+// have its change undone.
+pub fn keep_parts(p: Parts) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.parts = .Some(p); at.write(s) }
+pub fn keep_previous(app: Option<Obj>) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.previous = app; at.write(s) }
+pub fn keep_phase(p: Phase) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.phase = p; at.write(s) }
+pub fn keep_tape(t: Tape) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.tape = t; at.write(s) }

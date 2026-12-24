@@ -1,4 +1,4 @@
 Workspace {
-    members: ["keys", "app", "probe"]
+    members: ["keys", "app", "probe", "icon"]
     toolchain: "0.0.22"
 }

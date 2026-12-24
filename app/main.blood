@@ -1,9 +1,41 @@
 /// tecla: types text where pasting is blocked.
 namespace tecla
 
+/// The one object macOS talks to.
+priv fn build_delegate() needs { Mac, std.Unsafe } {
+    let d = Mac.new_class(Mac.object_class(), c"TeclaDelegate", std.mem.size_of<State>())
+    let methods = [
+        (c"open:", Mac.at_open().raw(), c"v@:@"),
+        (c"applicationShouldHandleReopen:hasVisibleWindows:", Mac.at_reopen().raw(), c"B@:@B"),
+        (c"login:", Mac.at_login().raw(), c"v@:@"),
+        (c"allow:", Mac.at_allow().raw(), c"v@:@"),
+        (c"tick:", Mac.at_tick().raw(), c"v@:@"),
+        (c"textDidChange:", Mac.at_changed().raw(), c"v@:@"),
+        (c"textView:doCommandBySelector:", Mac.at_command().raw(), c"B@:@:"),
+        (c"windowDidResignKey:", Mac.at_left().raw(), c"v@:@"),
+    ]
+    for m in methods { let _ = Mac.add_method(d, Mac.sel(m.0), m.1, m.2) }
+    Mac.finish_class(d)
+    Mac.set_delegate(Mac.app(Mac.app_class()), Mac.new(d))
+    begin_state()
+}
+
+/// Everything but the shortcut and the run loop, so that tests can have it too.
+pub fn build() needs { Mac, std.Unsafe } {
+    build_delegate()
+    build_edit_menu()
+    keep_parts(build_panel(build_icon()))
+}
+
 pub fn main() -> u8 {
-    provide { Mac } {
-        if Mac.front_app(Mac.workspace(Mac.workspace_class())) is .Some(app) { if Mac.pid_of(app) > 0 { return 0 } }
-        1
+    provide { Mac, std.Unsafe } {
+        let pool = Mac.pool_push()
+        let app = Mac.app(Mac.app_class())
+        let _ = Mac.set_policy(app, 1)
+        build()
+        if !listen() { Mac.beep() }
+        Mac.pool_pop(pool)
+        Mac.run(app)
     }
+    0
 }
