@@ -4,6 +4,6 @@ Package {
     deps: [Dep { name: "keys" }]
     ffi: Ffi {
         symbols: ["*"]
-        macos: Link { frameworks: ["AppKit", "ApplicationServices", "Carbon", "ServiceManagement"] }
+        macos: Link { frameworks: ["AppKit", "ApplicationServices", "Carbon", "ServiceManagement", "Symbols"] }
     }
 }

@@ -1,0 +1,68 @@
+/// FluidVoice, the app Bruno dictates with: knowing its pastes from other ones, and pressing its shortcut.
+namespace tecla
+
+const FLUIDVOICE: str = "com.FluidApp.app"
+
+
+/// A key with what is held.
+@derive(Copy, Eq, Show)
+pub struct Chord { pub code: u16, pub flags: u64 }
+
+/// Where a dictation started by tecla stands. Only FluidVoice knows if it listens, so this is what the panel
+/// says and nothing depends on it.
+@derive(Copy, Eq, Show)
+pub enum Talk {
+    Quiet
+    /// FluidVoice's shortcut gets pressed once tecla is in front and no finger is on a modifier key, but not
+    /// after `until`. `ending` is true for the press that ends the dictation.
+    Calling { until: u64, ending: bool }
+    Listening
+    Writing
+}
+
+@derive(Copy, Eq, Show)
+pub enum Call { Wait, Press, GiveUp }
+
+pub fn call(ready: bool, until: u64, now: u64) -> Call { if ready { .Press } else if now > until { .GiveUp } else { .Wait } }
+
+pub shareable extern service Voice {
+    fn setting(key: Obj, app: Obj) -> Option<Obj> = "CFPreferencesCopyAppValue"
+    fn let_go(o: Obj) = "CFRelease"
+    @objc_class("NSRunningApplication") fn running_class() -> Obj
+    @objc("runningApplicationsWithBundleIdentifier:") fn running(cls: Obj, bundle: Obj) -> Obj
+    @objc("changeCount") fn change(p: Obj) -> i64
+}
+
+/// FluidVoice keeps its shortcuts as JSON: one, or a list whose first is the main one. None for a shortcut
+/// that is a modifier key alone.
+pub fn chord_in(json: [u8]) -> Option<Chord> {
+    try {
+        let all = std.json.Cursor.new(json)
+        let first = all.index(0) catch { std.json.Bad { .. } => std.json.Cursor.new(json) }
+        if first.field("kind")?.as_str()? != "keyboard" { return .None }
+        .Some(Chord { code: first.field("keyCode")?.as_u64()?.to_u16(), flags: first.field("modifierFlagsRawValue")?.as_u64()? })
+    } catch { std.json.Bad { .. } => .None }
+}
+
+/// The shortcut that starts and ends a dictation.
+pub fn voice_shortcut() -> Option<Chord> needs { Mac, Voice, std.Unsafe } {
+    for key in [c"PrimaryDictationShortcuts", c"HotkeyShortcutKey"] {
+        let .Some(data) = Voice.setting(text(key), text_of(FLUIDVOICE)) else { continue }
+        let found = chord_in(bytes_of(data))
+        Voice.let_go(data)
+        if found is .Some(_) { return found }
+    }
+    .None
+}
+
+pub fn voice_runs() -> bool needs { Mac, Voice } { Mac.count(Voice.running(Voice.running_class(), text_of(FLUIDVOICE))) > 0 }
+
+/// Counts up with everything put on the clipboard.
+pub fn clipboard_change() -> i64 needs { Mac, Voice } { Voice.change(Mac.pasteboard(Mac.pasteboard_class())) }
+
+/// Whether the clipboard holds a text FluidVoice is pasting right now. It signs those, and takes them away
+/// again a moment later.
+pub fn holds_dictation() -> bool needs { Mac, std.Unsafe } {
+    let .Some(source) = Mac.copied(Mac.pasteboard(Mac.pasteboard_class()), text(c"org.nspasteboard.source")) else { return false }
+    (str_of(source) ?? "") == FLUIDVOICE
+}

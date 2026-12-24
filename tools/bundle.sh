@@ -14,7 +14,7 @@ blood build tecla.main --release --opt z -o "$app/Contents/MacOS/tecla"
 strip -x "$app/Contents/MacOS/tecla" 2>/dev/null
 cp bundle/Info.plist "$app/Contents/"
 # Assets.car has the glass icon. The .icns is for macOS 15, which doesn't know that kind.
-cp bundle/icon/* "$app/Contents/Resources/"
+cp bundle/icon/* bundle/images/* "$app/Contents/Resources/"
 # Names the app instead of this one build, so that macOS keeps its Accessibility permission after an update.
 codesign --force --sign - --identifier lat.bop.tecla -r='designated => identifier "lat.bop.tecla"' "$app" 2>/dev/null
 codesign --verify --strict "$app"

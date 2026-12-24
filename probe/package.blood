@@ -3,6 +3,6 @@ Package {
     deps: [Dep { name: "keys" }, Dep { name: "tecla", allow_ffi: true }]
     ffi: Ffi {
         symbols: ["*"]
-        macos: Link { frameworks: ["AppKit", "ApplicationServices", "Carbon", "ServiceManagement"] }
+        macos: Link { frameworks: ["AppKit", "ApplicationServices", "Carbon", "ServiceManagement", "Symbols"] }
     }
 }

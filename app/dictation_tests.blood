@@ -1,0 +1,21 @@
+namespace tecla
+
+test "given FluidVoice's list of shortcuts: should take the first" {
+    let json = r#"[{"kind":"keyboard","modifierFlagsRawValue":1310729,"keyCode":41},{"kind":"keyboard","modifierFlagsRawValue":1310729,"keyCode":44}]"#
+    assert tecla.chord_in(std.bytes.of_str(json)) == .Some(tecla.Chord { code: 41, flags: 1310729 })
+}
+
+test "given FluidVoice's older single shortcut: should take it" {
+    let json = r#"{"keyCode":41,"modifierFlagsRawValue":1310729,"kind":"keyboard"}"#
+    assert tecla.chord_in(std.bytes.of_str(json)) == .Some(tecla.Chord { code: 41, flags: 1310729 })
+}
+
+test "given a shortcut tecla can't press, or something else: should find none" {
+    for json in [r#"[{"kind":"mouse","keyCode":3,"modifierFlagsRawValue":0}]"#, "[]", "{}", "", "x"] {
+        assert tecla.chord_in(std.bytes.of_str(json)) is .None
+    }
+}
+
+test "given fingers still on the shortcut: should press FluidVoice's only once they are off, and not forever later" {
+    assert tecla.call(false, 10, 5) == .Wait && tecla.call(true, 10, 5) == .Press && tecla.call(false, 10, 11) == .GiveUp
+}

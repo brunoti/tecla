@@ -1,0 +1,90 @@
+/// What tecla's window is made of.
+namespace tecla
+
+/// Clear room around the glass, or the window cuts its shadow off in a square.
+pub const MARGIN: f64 = 40.0
+
+/// The glass of macOS 26 and later, or the blur of the versions before.
+@derive(Copy)
+pub struct Glass { pane: Obj, inside: Obj, native: bool }
+
+priv fn red(alpha: f64) -> Obj needs { Mac } { Mac.rgba(Mac.color_class(), 0.92, 0.10, 0.20, alpha) }
+
+pub fn blood_red() -> Obj needs { Mac } { red(1.0) }
+
+/// The window around glass that is `w` by `h`, with its lower left corner at `x`, `y`.
+pub fn around(x: f64, y: f64, w: f64, h: f64) -> Rect { Rect { x: x - MARGIN, y: y - MARGIN, w: w + 2.0 * MARGIN, h: h + 2.0 * MARGIN } }
+
+pub fn build_glass(w: f64, h: f64, radius: f64) -> Glass needs { Mac } {
+    let all = Rect { x: MARGIN, y: MARGIN, w, h }
+    let inside = Mac.init_view(Mac.alloc(Mac.view_class()), Rect { x: 0.0, y: 0.0, w, h })
+    Mac.set_stretch(inside, 2 | 16)
+    if Mac.class_named(c"NSGlassEffectView") is .Some(kind) {
+        let pane = Mac.init_view(Mac.alloc(kind), all)
+        Mac.set_content(pane, inside)
+        // Glass that answers to the mouse, since macOS 27.
+        if Mac.responds(pane, Mac.sel(c"setEffectIsInteractive:")) { Mac.set_interactive(pane, true) }
+        Mac.set_radius(pane, radius)
+        Mac.set_stretch(pane, 2 | 16)
+        return Glass { pane, inside, native: true }
+    }
+    let pane = Mac.init_view(Mac.alloc(Mac.blur_class()), all)
+    Mac.set_stretch(pane, 2 | 16)
+    Mac.set_material(pane, 6)
+    Mac.set_state(pane, 1)
+    Mac.wants_layer(pane, true)
+    Mac.set_clip(Mac.layer(pane), true)
+    Mac.set_radius(Mac.layer(pane), radius)
+    Mac.add_view(pane, inside)
+    Glass { pane, inside, native: false }
+}
+
+pub fn round_glass(g: Glass, radius: f64) needs { Mac } { Mac.set_radius(if g.native { g.pane } else { Mac.layer(g.pane) }, radius) }
+
+pub fn build_label(line: Obj, size: f64, color: Obj, move frame: Rect) -> Obj needs { Mac } {
+    let l = Mac.label(Mac.label_class(), line)
+    Mac.set_font(l, Mac.font(Mac.font_class(), size))
+    Mac.set_color(l, color)
+    Mac.set_cut(l, 4)
+    Mac.set_frame(l, move frame)
+    l
+}
+
+/// A button of the same make as `g`. The main one is red.
+pub fn build_button(g: Glass, title: Obj, action: std.ffi.CStr, main: bool) -> Obj needs { Mac } {
+    let b = Mac.button(Mac.button_class(), title, me(), Mac.sel(action))
+    if g.native { Mac.set_bezel(b, 16); Mac.set_border_shape(b, 1) }
+    if main { Mac.set_bezel_color(b, red(if g.native { 0.75 } else { 1.0 })) }
+    b
+}
+
+/// A rounded bar of one colour.
+pub fn build_bar(color: Obj, move frame: Rect) -> Obj needs { Mac } {
+    let radius = frame.h / 2.0
+    let v = Mac.init_view(Mac.alloc(Mac.view_class()), move frame)
+    Mac.wants_layer(v, true)
+    Mac.set_radius(Mac.layer(v), radius)
+    Mac.set_fill(Mac.layer(v), Mac.cg_color(color))
+    v
+}
+
+/// The creature of tecla's icon. `flat` is the one colour version macOS paints for a light or a dark menu bar.
+pub fn creature(flat: bool, move size: Size) -> Option<Obj> needs { Mac } {
+    let .Some(image) = Mac.named(Mac.image_class(), text(if flat { c"creature-flat" } else { c"creature" })) else { return .None }
+    Mac.set_image_size(image, move size)
+    Mac.set_template(image, flat)
+    .Some(image)
+}
+
+/// Bars that move while FluidVoice listens.
+pub fn build_wave(move frame: Rect) -> Option<Obj> needs { Mac } {
+    let .Some(image) = Mac.symbol(Mac.image_class(), text(c"waveform"), text(c"ouvindo")) else { return .None }
+    let v = Mac.image_view(Mac.image_view_class(), image)
+    Mac.set_view_tint(v, blood_red())
+    Mac.set_symbol_size(v, Mac.symbol_size(Mac.symbol_size_class(), 20.0, 0.3))
+    Mac.set_frame(v, move frame)
+    if !Mac.less_motion(Mac.workspace(Mac.workspace_class())) {
+        Mac.animate_symbol(v, Mac.symbol_effect(Mac.variable_color_class()), Mac.repeating(Mac.effect_options_class()))
+    }
+    .Some(v)
+}

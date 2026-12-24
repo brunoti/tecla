@@ -1,18 +1,30 @@
-/// ⌃⌘V, through Carbon, which needs no permission and sees no other key.
+/// ⌃⌘V and ⌃⌘D, through Carbon, which needs no permission and sees no other key.
 namespace tecla
 
 const V: u32 = 9
+const D: u32 = 2
 const CONTROL_COMMAND: u32 = 0x1100
+const TYPE_IT: u32 = 1
+const DICTATE: u32 = 2
 
 pub fn listen() -> bool needs { Mac } {
     let handler: u64 = 0
-    let key: u64 = 0
-    Mac.add_handler(Mac.app_target(), Mac.at_hotkey(), 1, [EventType { class: 0x6B65_7962, kind: 5 }], 0, mut handler) == 0
-        && Mac.add_hotkey(V, CONTROL_COMMAND, HotKeyId { signature: 0x7465_636C, id: 1 }, Mac.app_target(), 0, mut key) == 0
+    if Mac.add_handler(Mac.app_target(), Mac.at_hotkey(), 1, [EventType { class: 0x6B65_7962, kind: 5 }], 0, mut handler) != 0 { return false }
+    for key in [(V, TYPE_IT), (D, DICTATE)] {
+        let made: u64 = 0
+        if Mac.add_hotkey(key.0, CONTROL_COMMAND, HotKeyId { signature: 0x7465_636C, id: key.1 }, Mac.app_target(), 0, mut made) != 0 { return false }
+    }
+    true
 }
 
 @c_fn("tecla_hotkey")
-pub fn on_hotkey(_next: u64, _event: u64, _data: u64) -> i32 {
-    provide { std.Unsafe, Mac, Keyboard } { toggle() }
-    0
+pub fn on_hotkey(_next: u64, event: u64, _data: u64) -> i32 {
+    provide { std.Unsafe, Mac, Keyboard, Voice } {
+        let which = HotKeyId { signature: 0, id: 0 }
+        // The event's direct object, of the type for shortcuts.
+        let status = Mac.event_part(event, 0x2D2D_2D2D, 0x686B_6964, 0, std.mem.size_of<HotKeyId>(), 0, mut which)
+        if status != 0 { return status }
+        if which.id == DICTATE { dictate() } else { toggle() }
+        0
+    }
 }

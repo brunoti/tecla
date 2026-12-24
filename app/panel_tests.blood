@@ -1,13 +1,30 @@
 namespace tecla
 
-test "given an empty field: should say how much is copied and where it goes" {
-    assert tecla.hint(0, 31, "Windows App") == "Enter digita o que você copiou (31 caracteres) em Windows App"
-    assert tecla.hint(0, 1, "Windows App") == "Enter digita o que você copiou (1 caractere) em Windows App"
-    assert tecla.hint(0, 0, "Windows App") == "Nada copiado. Dite, cole ou digite acima"
+test "given a copied password: should say how long it is and nothing else" {
+    assert tecla.note(.Quiet, 0, 31) == "31 caracteres copiados" && tecla.note(.Quiet, 0, 1) == "1 caractere copiado"
+    assert tecla.note(.Quiet, 0, 0) == "Nada copiado"
 }
 
-test "given text in the field: should say Enter types that" {
-    assert tecla.hint(5, 31, "Windows App") == "Enter digita em Windows App · Shift+Enter quebra a linha"
+test "given a dictation: should say how to end it" {
+    assert tecla.note(.Listening, 0, 31) == "⌃⌘D termina e digita"
+    assert tecla.note(.Writing, 0, 31) == "Escrevendo o que você disse…"
+}
+
+test "given a dictation pasted since the panel opened: should be news once" {
+    assert tecla.is_news(true, 8, 7) && !tecla.is_news(true, 8, 8)
+}
+
+test "given a normal paste, or a dictation from before the panel opened: should wait for Enter" {
+    assert !tecla.is_news(false, 8, 7) && !tecla.is_news(true, 7, 7)
+}
+
+test "given the pill: should keep the panel's middle and top" {
+    let r = tecla.pill_frame(tecla.Rect { x: 100.0, y: 500.0, w: 460.0, h: 132.0 })
+    assert r.x + r.w / 2.0 == 330.0 && r.y + r.h == 632.0
+}
+
+test "given a plan half typed: should fill half of the bar" {
+    assert tecla.filled(0, 10) == 0.0 && tecla.filled(5, 10) * 2.0 == tecla.filled(10, 10) && tecla.filled(0, 0) == 0.0
 }
 
 test "given a character that can't be typed: should name it, or say it can't be seen" {

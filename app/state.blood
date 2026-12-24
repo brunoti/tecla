@@ -3,7 +3,19 @@ namespace tecla
 
 /// The parts of the interface, made once at the start.
 @derive(Copy)
-pub struct Parts { icon: Obj, panel: Obj, field: Obj, placeholder: Obj, hint: Obj, allow: Obj }
+pub struct Parts {
+    panel: Obj
+    glass: Glass
+    /// Holds everything of the panel, so that the pill can take its place.
+    sheet: Obj
+    field: Obj
+    placeholder: Obj
+    wave: Option<Obj>
+    note: Obj
+    go: Obj
+    allow: Obj
+    pill: Pill
+}
 
 /// Where typing stands.
 @derive(Copy, Eq, Show)
@@ -28,6 +40,12 @@ pub struct State {
     tape: Tape
     /// The Windows App that tecla put into Unicode mode and has to put back, or 0.
     switched: i32
+    talk: Talk
+    /// The clipboard's count when the panel opened, or when the last dictation came. A dictation is news only
+    /// if it counts higher.
+    seen: i64
+    /// The window shows the pill.
+    pill: bool
 }
 
 /// The app's delegate.
@@ -40,7 +58,7 @@ pub fn state() -> State needs { Mac, std.Unsafe } { slot().read() }
 
 /// The delegate is new: nothing is known yet.
 pub fn begin_state() needs { Mac, std.Unsafe } {
-    slot().write(State { parts: .None, previous: .None, phase: .Idle, tape: Tape { at: 0, count: 0 }, switched: 0 })
+    slot().write(State { parts: .None, previous: .None, phase: .Idle, tape: Tape { at: 0, count: 0 }, switched: 0, talk: .Quiet, seen: 0, pill: false })
 }
 
 // Each writes one thing and calls nothing in between, so a handler that macOS runs inside another one can't
@@ -50,3 +68,6 @@ pub fn keep_previous(app: Option<Obj>) needs { Mac, std.Unsafe } { let at = slot
 pub fn keep_phase(p: Phase) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.phase = p; at.write(s) }
 pub fn keep_switched(pid: i32) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.switched = pid; at.write(s) }
 pub fn keep_tape(t: Tape) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.tape = t; at.write(s) }
+pub fn keep_talk(t: Talk) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.talk = t; at.write(s) }
+pub fn keep_seen(n: i64) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.seen = n; at.write(s) }
+pub fn keep_pill(on: bool) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.pill = on; at.write(s) }

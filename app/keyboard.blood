@@ -95,3 +95,13 @@ pub fn post(e: keys.Event) needs { Keyboard } {
     Keyboard.post(0, event)
     Keyboard.let_go(event)
 }
+
+/// Presses a key with modifiers held, for an app that waits for that shortcut.
+pub fn press(chord: Chord) needs { Keyboard } {
+    for down in [true, false] {
+        let .Some(event) = mac_event(keys.Event { code: chord.code, down }) else { return }
+        Keyboard.set_flags(event, chord.flags | FROM_A_KEY)
+        Keyboard.post(0, event)
+        Keyboard.let_go(event)
+    }
+}

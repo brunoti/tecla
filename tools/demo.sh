@@ -14,6 +14,6 @@ for ((i = 0; i < rate * seconds; i++)); do
   browser screenshot "$frames/$(printf %04d "$i").png"
 done
 # A whole frame at least every second, or a faint trace of the panel stays behind.
-img2webp -loop 0 -kmin 9 -kmax 20 -lossy -q 82 -m 6 -d $((1000 / rate)) "$frames"/0*.png -o docs/demo.webp >/dev/null
+img2webp -loop 0 -kmin 9 -kmax 20 -lossy -q 82 -m 4 -d $((1000 / rate)) "$frames"/0*.png -o docs/demo.webp >/dev/null
 cp "$frames/0144.png" docs/demo.png
 ls -l docs/demo.webp docs/demo.png | awk '{print $9, int($5 / 1024) " KB"}'

@@ -24,6 +24,7 @@ pub shareable extern service Mac {
     fn add_method(cls: Obj, name: Obj, code: u64, types: std.ffi.CStr) -> bool = "class_addMethod"
     fn finish_class(cls: Obj) = "objc_registerClassPair"
     fn class_of(o: Obj) -> Obj = "object_getClass"
+    fn class_named(name: std.ffi.CStr) -> Option<Obj> = "objc_getClass"
     fn room(cls: Obj) -> u64 = "object_getIndexedIvars"
     fn calloc(count: u64, size: u64) -> u64 = "calloc"
     fn free(at: u64) = "free"
@@ -34,6 +35,7 @@ pub shareable extern service Mac {
     @objc("new") fn new(cls: Obj) -> Obj
     @objc("retain") fn retain(o: Obj) -> Obj
     @objc("release") fn release(o: Obj)
+    @objc("respondsToSelector:") fn responds(o: Obj, sel: Obj) -> bool
     @objc("performSelector:withObject:afterDelay:") fn after(o: Obj, sel: Obj, arg: Option<Obj>, seconds: f64)
 
     // our handlers
@@ -44,11 +46,19 @@ pub shareable extern service Mac {
     @c_symbol("tecla_changed") fn at_changed() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("tecla_command") fn at_command() -> std.ffi.CFn<fn(Obj, Obj, Obj, Obj) -> bool>
     @c_symbol("tecla_left") fn at_left() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("tecla_yes") fn at_yes() -> std.ffi.CFn<fn(Obj, Obj) -> bool>
+    @c_symbol("tecla_no") fn at_no() -> std.ffi.CFn<fn(Obj, Obj) -> bool>
+    @c_symbol("tecla_outside") fn at_outside() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("tecla_submit") fn at_submit() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
+    @c_symbol("tecla_dictate") fn at_dictate() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
+    @c_symbol("tecla_talk") fn at_talk() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
+    @c_symbol("tecla_fold") fn at_fold() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_restore") fn at_restore() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_tick") fn at_tick() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_hotkey") fn at_hotkey() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
 
-    // the global shortcut
+    // the global shortcuts
+    fn event_part(event: u64, name: u32, kind: u32, found: u64, size: u64, needed: u64, mut out: HotKeyId) -> i32 = "GetEventParameter"
     fn app_target() -> Obj = "GetApplicationEventTarget"
     fn add_handler(target: Obj, call: std.ffi.CFn<fn(u64, u64, u64) -> i32>, count: u64, @ptr kinds: [EventType], data: u64, mut out: u64) -> i32 = "InstallEventHandler"
     fn add_hotkey(code: u32, mods: u32, move id: HotKeyId, target: Obj, options: u32, mut out: u64) -> i32 = "RegisterEventHotKey"
@@ -87,6 +97,7 @@ pub shareable extern service Mac {
     @objc("bundleIdentifier") fn bundle_id(app: Obj) -> Option<Obj>
     @objc("localizedName") fn name_of(app: Obj) -> Option<Obj>
     @objc("activateWithOptions:") fn bring_forward(app: Obj, options: u64) -> bool
+    @objc("accessibilityDisplayShouldReduceMotion") fn less_motion(w: Obj) -> bool
     fn own_pid() -> i32 = "getpid"
     fn beep() = "NSBeep"
 
@@ -106,6 +117,9 @@ pub shareable extern service Mac {
     @objc("setImage:") fn set_image(button: Obj, image: Obj)
     @objc_class("NSImage") fn image_class() -> Obj
     @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(cls: Obj, name: Obj, spoken: Obj) -> Option<Obj>
+    @objc("imageNamed:") fn named(cls: Obj, name: Obj) -> Option<Obj>
+    @objc("setSize:") fn set_image_size(i: Obj, move size: Size)
+    @objc("setTemplate:") fn set_template(i: Obj, on: bool)
     @objc_class("NSMenu") fn menu_class() -> Obj
     @objc_class("NSMenuItem") fn menu_item_class() -> Obj
     @objc("initWithTitle:") fn init_menu(m: Obj, title: Obj) -> Obj
@@ -119,8 +133,12 @@ pub shareable extern service Mac {
     // the panel
     @objc_class("NSPanel") fn panel_class() -> Obj
     @objc("initWithContentRect:styleMask:backing:defer:") fn init_window(w: Obj, move frame: Rect, style: u64, backing: u64, later: bool) -> Obj
-    @objc("setTitlebarAppearsTransparent:") fn clear_titlebar(w: Obj, on: bool)
-    @objc("setTitleVisibility:") fn set_title_visibility(w: Obj, kind: i64)
+    @objc("setOpaque:") fn set_solid(w: Obj, on: bool)
+    @objc("setBackgroundColor:") fn set_backdrop(w: Obj, color: Obj)
+    @objc("locationInWindow") fn place_of(event: Obj) -> Point
+    @objc("setHasShadow:") fn set_shadow(w: Obj, on: bool)
+    @objc("setIgnoresMouseEvents:") fn ignore_mouse(w: Obj, on: bool)
+    @objc("setFrame:display:animate:") fn set_window_frame(w: Obj, move frame: Rect, display: bool, animate: bool)
     @objc("setMovableByWindowBackground:") fn drag_anywhere(w: Obj, on: bool)
     @objc("setReleasedWhenClosed:") fn set_release(w: Obj, on: bool)
     @objc("setHidesOnDeactivate:") fn set_hides(w: Obj, on: bool)
@@ -128,7 +146,6 @@ pub shareable extern service Mac {
     @objc("setLevel:") fn set_level(w: Obj, level: i64)
     @objc("setCollectionBehavior:") fn set_behavior(w: Obj, flags: u64)
     @objc("setContentView:") fn set_content(w: Obj, v: Obj)
-    @objc("setFrameOrigin:") fn move_to(w: Obj, move at: Point)
     @objc("makeKeyAndOrderFront:") fn show(w: Obj, sender: Option<Obj>)
     @objc("orderOut:") fn hide(w: Obj, sender: Option<Obj>)
     @objc("isVisible") fn is_visible(w: Obj) -> bool
@@ -143,7 +160,28 @@ pub shareable extern service Mac {
     @objc("objectAtIndex:") fn at(list: Obj, i: u64) -> Obj
 
     // what is in it
-    @objc_class("NSVisualEffectView") fn glass_class() -> Obj
+    @objc_class("NSVisualEffectView") fn blur_class() -> Obj
+    @objc_class("NSView") fn view_class() -> Obj
+    @objc("setTintColor:") fn set_tint(glass: Obj, color: Obj)
+    @objc("setCornerRadius:") fn set_radius(o: Obj, radius: f64)
+    @objc("setEffectIsInteractive:") fn set_interactive(glass: Obj, on: bool)
+    @objc("setAutoresizingMask:") fn set_stretch(v: Obj, mask: u64)
+    @objc("setWantsLayer:") fn wants_layer(v: Obj, on: bool)
+    @objc("layer") fn layer(v: Obj) -> Obj
+    @objc("setMasksToBounds:") fn set_clip(l: Obj, on: bool)
+    @objc("setBackgroundColor:") fn set_fill(l: Obj, color: Obj)
+    @objc("CGColor") fn cg_color(c: Obj) -> Obj
+    @objc_class("NSImageView") fn image_view_class() -> Obj
+    @objc("imageViewWithImage:") fn image_view(cls: Obj, image: Obj) -> Obj
+    @objc("setContentTintColor:") fn set_view_tint(v: Obj, color: Obj)
+    @objc_class("NSImageSymbolConfiguration") fn symbol_size_class() -> Obj
+    @objc("configurationWithPointSize:weight:") fn symbol_size(cls: Obj, points: f64, weight: f64) -> Obj
+    @objc("setSymbolConfiguration:") fn set_symbol_size(v: Obj, size: Obj)
+    @objc_class("NSSymbolVariableColorEffect") fn variable_color_class() -> Obj
+    @objc("effect") fn symbol_effect(cls: Obj) -> Obj
+    @objc_class("NSSymbolEffectOptions") fn effect_options_class() -> Obj
+    @objc("optionsWithRepeating") fn repeating(cls: Obj) -> Obj
+    @objc("addSymbolEffect:options:") fn animate_symbol(v: Obj, effect: Obj, options: Obj)
     @objc("initWithFrame:") fn init_view(v: Obj, move frame: Rect) -> Obj
     @objc("setMaterial:") fn set_material(v: Obj, kind: i64)
     @objc("setFrame:") fn set_frame(v: Obj, move frame: Rect)
@@ -152,6 +190,9 @@ pub shareable extern service Mac {
     @objc_class("NSFont") fn font_class() -> Obj
     @objc("systemFontOfSize:") fn font(cls: Obj, size: f64) -> Obj
     @objc_class("NSColor") fn color_class() -> Obj
+    @objc("clearColor") fn clear(cls: Obj) -> Obj
+    @objc("labelColor") fn ink(cls: Obj) -> Obj
+    @objc("colorWithSRGBRed:green:blue:alpha:") fn rgba(cls: Obj, r: f64, g: f64, b: f64, a: f64) -> Obj
     @objc("secondaryLabelColor") fn quiet(cls: Obj) -> Obj
     @objc("placeholderTextColor") fn faint(cls: Obj) -> Obj
     @objc_class("NSTextField") fn label_class() -> Obj
@@ -162,6 +203,12 @@ pub shareable extern service Mac {
     @objc("setLineBreakMode:") fn set_cut(l: Obj, kind: u64)
     @objc_class("NSButton") fn button_class() -> Obj
     @objc("buttonWithTitle:target:action:") fn button(cls: Obj, title: Obj, target: Obj, action: Obj) -> Obj
+    @objc("setBezelStyle:") fn set_bezel(b: Obj, kind: u64)
+    @objc("setBezelColor:") fn set_bezel_color(b: Obj, color: Obj)
+    @objc("setBorderShape:") fn set_border_shape(b: Obj, kind: i64)
+    @objc("setTitle:") fn set_title(b: Obj, title: Obj)
+    @objc("setEnabled:") fn set_enabled(b: Obj, on: bool)
+    @objc("sizeToFit") fn fit(b: Obj)
     @objc_class("NSTextView") fn text_class() -> Obj
     @objc("scrollableTextView") fn scrolling_text(cls: Obj) -> Obj
     @objc("setAutomaticallyAdjustsContentInsets:") fn set_insets(scroll: Obj, on: bool)
@@ -188,13 +235,17 @@ pub fn text_of(s: str) -> Obj needs { Mac } {
     provide { std.mem.Arena } { Mac.string(Mac.string_class(), std.ffi.CStr.from_str(s) ?? c"") }
 }
 
-/// The text of an NSString, with accents joined to their letters. None if it isn't valid Unicode.
-pub fn str_of(s: Obj) -> Option<str> needs { Mac, std.Unsafe } {
-    let .Some(data) = Mac.encoded(Mac.composed(s), 4) else { return .None }
+pub fn bytes_of(data: Obj) -> Vec<u8> needs { Mac, std.Unsafe } {
     let bytes: Vec<u8> = []
     let from = std.ffi.Ptr.from_raw<u8>(Mac.data_bytes(data))
     for i in 0..Mac.data_length(data).to_u64() { bytes.push(from.read_at(i)) }
-    let made = try std.text.from_utf8(bytes)
+    bytes
+}
+
+/// The text of an NSString, with accents joined to their letters. None if it isn't valid Unicode.
+pub fn str_of(s: Obj) -> Option<str> needs { Mac, std.Unsafe } {
+    let .Some(data) = Mac.encoded(Mac.composed(s), 4) else { return .None }
+    let made = try std.text.from_utf8(bytes_of(data))
     move made.ok()
 }
 

@@ -54,7 +54,7 @@ pub fn start_typing(plan: Vec<keys.Event>, target: i32, way: Delivery) needs { M
     for i in 0..plan.len() { std.ffi.MutPtr.from_raw<keys.Event>(at).write_at(i, plan[i]) }
     keep_tape(Tape { at, count: plan.len() })
     keep_phase(.Waiting { target, until: std.perf.now_ns() + PATIENCE_NS, way })
-    show_icon(true)
+    show_pill()
     again(LOOK_AGAIN)
 }
 
@@ -66,7 +66,7 @@ pub fn stop_typing() needs { Mac, Keyboard, std.Unsafe } {
     keep_phase(.Idle)
     if s.phase is .Typing { next, .. } { if next > 0 && next < s.tape.count { for e in let_go_after(event_at(s.tape, next - 1)) { post(e) } } }
     drop_tape()
-    show_icon(false)
+    drop_pill()
     if s.switched != 0 { Mac.after(me(), Mac.sel(c"restore:"), .None, DRAIN) }
 }
 
@@ -99,7 +99,7 @@ pub fn on_tick(_me: Obj, _cmd: Obj, _arg: Option<Obj>) {
                 keep_phase(phase)
                 again(SETTLE)
             }
-            .Send { event } => { keep_phase(phase); post(event_at(s.tape, event)); again(GAP) }
+            .Send { event } => { keep_phase(phase); post(event_at(s.tape, event)); show_progress(event + 1, s.tape.count); again(GAP) }
             .Finish => stop_typing()
             .GiveUp => { stop_typing(); Mac.beep() }
         }

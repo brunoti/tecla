@@ -9,6 +9,10 @@ priv fn build_delegate() needs { Mac, std.Unsafe } {
         (c"applicationShouldHandleReopen:hasVisibleWindows:", Mac.at_reopen().raw(), c"B@:@B"),
         (c"login:", Mac.at_login().raw(), c"v@:@"),
         (c"allow:", Mac.at_allow().raw(), c"v@:@"),
+        (c"submit:", Mac.at_submit().raw(), c"v@:@"),
+        (c"dictate:", Mac.at_dictate().raw(), c"v@:@"),
+        (c"talk:", Mac.at_talk().raw(), c"v@:@"),
+        (c"fold:", Mac.at_fold().raw(), c"v@:@"),
         (c"restore:", Mac.at_restore().raw(), c"v@:@"),
         (c"tick:", Mac.at_tick().raw(), c"v@:@"),
         (c"textDidChange:", Mac.at_changed().raw(), c"v@:@"),
@@ -25,7 +29,8 @@ priv fn build_delegate() needs { Mac, std.Unsafe } {
 pub fn build() needs { Mac, std.Unsafe } {
     build_delegate()
     build_edit_menu()
-    keep_parts(build_panel(build_icon()))
+    build_icon()
+    keep_parts(build_panel())
 }
 
 pub fn main() -> u8 {

@@ -1,0 +1,68 @@
+/// What the panel turns into while tecla types: the creature at work, how far it is, and how to stop it. It takes
+/// neither the keyboard nor the mouse from the app being typed into.
+namespace tecla
+
+const PILL_WIDE: f64 = 316.0
+const PILL_HIGH: f64 = 52.0
+const TRACK: f64 = 86.0
+/// How long it stays after the last key.
+const LINGER: f64 = 0.45
+
+@derive(Copy)
+pub struct Pill { view: Obj, creature: Option<Obj>, fill: Obj }
+
+pub fn build_pill() -> Pill needs { Mac } {
+    let view = Mac.init_view(Mac.alloc(Mac.view_class()), Rect { x: 0.0, y: 0.0, w: PILL_WIDE, h: PILL_HIGH })
+    let pet = if creature(false, Size { w: 40.0, h: 30.0 }) is .Some(image) {
+        let v = Mac.image_view(Mac.image_view_class(), image)
+        Mac.set_frame(v, at_work(0))
+        Mac.add_view(view, v)
+        Option<Obj>.Some(v)
+    } else { Option<Obj>.None }
+    let colors = Mac.color_class()
+    let track = build_bar(Mac.faint(colors), Rect { x: 138.0, y: 23.0, w: TRACK, h: 6.0 })
+    let fill = build_bar(blood_red(), Rect { x: 138.0, y: 23.0, w: 0.0, h: 6.0 })
+    let word = build_label(text(c"Digitando"), 13.0, Mac.ink(colors), Rect { x: 64.0, y: 17.0, w: 70.0, h: 18.0 })
+    let stop = build_label(text(c"⌃⌘V para"), 11.0, Mac.quiet(colors), Rect { x: 238.0, y: 18.0, w: 66.0, h: 16.0 })
+    for v in [track, fill, word, stop] { Mac.add_view(view, v) }
+    Mac.set_hidden(view, true)
+    Pill { view, creature: pet, fill }
+}
+
+/// It dips with every other key.
+priv fn at_work(sent: u64) -> Rect { Rect { x: 16.0, y: if (sent / 2) % 2 == 0 { 12.0 } else { 9.0 }, w: 40.0, h: 30.0 } }
+
+pub fn filled(sent: u64, count: u64) -> f64 { if count == 0 { 0.0 } else { TRACK * sent.to_f64() / count.to_f64() } }
+
+/// The window around the pill when the panel's was at `r`: the same middle, the same top.
+pub fn pill_frame(r: Rect) -> Rect { around(r.x + (r.w - PILL_WIDE) / 2.0, r.y + r.h - MARGIN - PILL_HIGH, PILL_WIDE, PILL_HIGH) }
+
+pub fn show_pill() needs { Mac, std.Unsafe } {
+    let .Some(p) = state().parts else { return }
+    keep_pill(true)
+    show_progress(0, 1)
+    Mac.set_hidden(p.sheet, true)
+    Mac.ignore_mouse(p.panel, true)
+    round_glass(p.glass, PILL_HIGH / 2.0)
+    Mac.set_window_frame(p.panel, pill_frame(Mac.frame(p.panel)), true, !Mac.less_motion(Mac.workspace(Mac.workspace_class())))
+    Mac.set_hidden(p.pill.view, false)
+}
+
+pub fn show_progress(sent: u64, count: u64) needs { Mac, std.Unsafe } {
+    let .Some(p) = state().parts else { return }
+    Mac.set_frame(p.pill.fill, Rect { x: 138.0, y: 23.0, w: filled(sent, count), h: 6.0 })
+    if p.pill.creature is .Some(pet) { if !Mac.less_motion(Mac.workspace(Mac.workspace_class())) { Mac.set_frame(pet, at_work(sent)) } }
+}
+
+pub fn drop_pill() needs { Mac, std.Unsafe } { if state().pill { Mac.after(me(), Mac.sel(c"fold:"), .None, LINGER) } }
+
+/// Unless the panel was opened, or tecla types again, in the meantime.
+@c_fn("tecla_fold")
+pub fn on_fold(_me: Obj, _cmd: Obj, _arg: Option<Obj>) {
+    provide { std.Unsafe, Mac } {
+        let s = state()
+        if !s.pill || s.phase != .Idle { return }
+        keep_pill(false)
+        if s.parts is .Some(p) { Mac.hide(p.panel, .None) }
+    }
+}
