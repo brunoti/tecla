@@ -1,0 +1,51 @@
+/// Turns text into the key events a person would cause by typing it. Pure: no macOS here.
+namespace keys
+
+/// The physical key that writes one character, alone or with Shift.
+@derive(Copy, Eq, Show)
+pub struct Key { pub code: u16, pub shift: bool }
+
+/// Which key writes which character on the active keyboard. Holds only characters written by one press,
+/// alone or with Shift. Keys that need Option and dead keys are left out: a Windows session reads Option
+/// as Alt and has its own dead keys.
+pub struct Layout { keys: Map<u32, keys.Key> }
+
+/// How to deliver a character the layout doesn't hold.
+@derive(Copy, Eq, Show)
+pub enum Reach {
+    /// Windows, behind a remote desktop: hold Alt and type 0 and the Windows-1252 number on the keypad.
+    AltCode
+    /// A Mac app: the event carries the character itself.
+    Payload
+}
+
+/// One key going down or up. `shift` and `option` say what is held while it happens, with the modifier
+/// key's own event counting itself on its way down. `ch` is the character the event writes, or 0.
+@derive(Copy, Eq, Show)
+pub struct Event {
+    pub code: u16
+    pub down: bool
+    pub shift: bool = false
+    pub option: bool = false
+    pub ch: u32 = 0
+}
+
+/// Nothing gets typed when one character can't be: half a password is worse than none.
+@derive(Copy, Eq, Show)
+pub struct Unreachable { pub ch: u32 }
+
+pub const RETURN: u16 = 36
+pub const TAB: u16 = 48
+pub const SHIFT: u16 = 56
+pub const OPTION: u16 = 58
+
+pub fn Layout.new() -> keys.Layout { keys.Layout { keys: Map.new() } }
+
+/// Keeps the first key given for a character.
+pub fn Layout.add(mut l: keys.Layout, ch: u32, key: keys.Key) {
+    if !l.keys.contains(ch) { l.keys.insert(ch, key) }
+}
+
+pub fn Layout.find(l: keys.Layout, ch: u32) -> Option<keys.Key> { l.keys.lookup(ch) }
+
+pub fn Layout.len(l: keys.Layout) -> u64 { l.keys.len() }

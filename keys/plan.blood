@@ -1,0 +1,7 @@
+namespace keys
+
+/// The events that type `text`. Fails before the first one if any character can't be typed.
+pub fn plan(text: str, layout: keys.Layout, reach: keys.Reach) -> Vec<keys.Event> fails { keys.Unreachable } {
+    let _ = (text.len(), layout.len(), reach)
+    fail keys.Unreachable { ch: 0 }
+}

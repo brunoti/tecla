@@ -1,0 +1,9 @@
+namespace keys
+
+test "given two keys for one character: should keep the first" {
+    let l = keys.Layout.new()
+    l.add(97, keys.Key { code: 0, shift: false })
+    l.add(97, keys.Key { code: 9, shift: true })
+    assert l.find(97) == .Some(keys.Key { code: 0, shift: false })
+    assert l.find(98) is .None
+}

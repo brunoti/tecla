@@ -1,0 +1,9 @@
+/// tecla: types text where pasting is blocked.
+namespace tecla
+
+pub fn main() -> u8 {
+    provide { Mac } {
+        if Mac.front_app(Mac.workspace(Mac.workspace_class())) is .Some(app) { if Mac.pid_of(app) > 0 { return 0 } }
+        1
+    }
+}

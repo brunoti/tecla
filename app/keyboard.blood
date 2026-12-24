@@ -1,0 +1,13 @@
+/// What macOS offers for keyboard layouts and key events.
+namespace tecla
+
+/// The active keyboard, read anew for each text because people switch it.
+pub fn active_layout() -> keys.Layout { keys.Layout.new() }
+
+/// Whether macOS lets tecla type into other apps.
+pub fn may_type() -> bool { false }
+
+/// Makes macOS ask for that permission.
+pub fn ask_to_type() {}
+
+pub fn post(e: keys.Event) { let _ = e }

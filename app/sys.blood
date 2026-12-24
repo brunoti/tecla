@@ -1,0 +1,15 @@
+/// Everything tecla calls in macOS, declared once.
+namespace tecla
+
+/// Any Objective-C object, class or selector, or a Core Foundation reference. Blood stops the program if
+/// one is nil, so whatever may be nil is an `Option`.
+@derive(Copy) @repr(transparent)
+pub struct Obj { priv raw: u64 }
+
+pub shareable extern service Mac {
+    fn sel(name: std.ffi.CStr) -> Obj = "sel_registerName"
+    @objc_class("NSWorkspace") fn workspace_class() -> Obj
+    @objc("sharedWorkspace") fn workspace(cls: Obj) -> Obj
+    @objc("frontmostApplication") fn front_app(w: Obj) -> Option<Obj>
+    @objc("processIdentifier") fn pid_of(app: Obj) -> i32
+}
