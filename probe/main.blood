@@ -1,0 +1,54 @@
+/// Types like tecla from a command line, for tests on a Mac nobody is using:
+///   probe BUNDLE_ID GAP_MS naive|codes TEXT
+/// `naive` types as most apps do, all on key code 0 with the character attached.
+/// Exit status: 0 typed, 2 wrong use, 3 another app came to the front, 4 no permission, 5 untypeable.
+namespace probe
+
+pub extern service Loop {
+    @c_symbol("kCFRunLoopDefaultMode") fn mode() -> std.ffi.Ptr<tecla.Obj>
+    fn run(mode: tecla.Obj, seconds: f64, one: bool) -> i32 = "CFRunLoopRunInMode"
+    @objc("bundleIdentifier") fn bundle(app: tecla.Obj) -> Option<tecla.Obj>
+    @objc_class("NSString") fn string_class() -> tecla.Obj
+    @objc("stringWithUTF8String:") fn string(cls: tecla.Obj, text: std.ffi.CStr) -> tecla.Obj
+    @objc("isEqualToString:") fn same(a: tecla.Obj, b: tecla.Obj) -> bool
+}
+
+/// Lets macOS tell this process about app switches meanwhile.
+priv fn wait(ms: u64) needs { Loop, std.Unsafe } {
+    let until = std.perf.now_ns() + ms * 1_000_000
+    while std.perf.now_ns() < until { let _ = Loop.run(Loop.mode().read(), (until - std.perf.now_ns()).to_f64() / 1.0e9, false) }
+}
+
+priv fn in_front(wanted: tecla.Obj) -> bool needs { Loop, tecla.Mac } {
+    let .Some(app) = tecla.Mac.front_app(tecla.Mac.workspace(tecla.Mac.workspace_class())) else { return false }
+    let .Some(id) = Loop.bundle(app) else { return false }
+    Loop.same(id, wanted)
+}
+
+priv fn naive(text: str) -> Vec<keys.Event> {
+    let events: Vec<keys.Event> = []
+    for ch in text.chars() { for down in [true, false] { events.push(keys.Event { code: 0, down, ch }) } }
+    events
+}
+
+priv fn go(args: Vec<str>) -> u8 needs { std.sys.Stdio, Loop, tecla.Mac, tecla.Keyboard, std.Unsafe } {
+    if args.len() != 4 { std.sys.Stdio.eprintln("use: probe BUNDLE_ID GAP_MS naive|codes TEXT"); return 2 }
+    let gap = std.num.parse_u64(args[1]) ?? 10
+    if !tecla.may_type() { return 4 }
+    let events = if args[2] == "naive" { naive(args[3]) } else {
+        keys.plan(args[3], tecla.active_layout(), .AltCode) catch { keys.Unreachable { .. } => return 5 }
+    }
+    provide { std.mem.Arena } {
+        let wanted = Loop.string(Loop.string_class(), std.ffi.CStr.from_str(args[0]) ?? c"")
+        for e in events {
+            if !in_front(wanted) { return 3 }
+            tecla.post(e)
+            wait(gap)
+        }
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.Unsafe, Loop, tecla.Mac, tecla.Keyboard } { go(std.os.args()) }
+}

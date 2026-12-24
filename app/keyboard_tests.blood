@@ -1,0 +1,31 @@
+namespace tecla
+
+@target(os: "macos")
+test "given this Mac's keyboard: should reach every character a password uses" {
+    provide { std.Unsafe, Keyboard } {
+        let layout = tecla.active_layout()
+        let missing = ""
+        for ch in 0x20u32..=0x7E { if layout.find(ch) is .None { std.text.push_char(mut missing, std.text.Char(ch)) } }
+        assert missing == ""
+        assert layout.find('A') == .Some(keys.Key { code: 0, shift: true })
+        assert layout.find('@') == .Some(keys.Key { code: 19, shift: true })
+        assert layout.find('7') == .Some(keys.Key { code: 26, shift: false })
+    }
+}
+
+fn made(e: keys.Event) -> (i64, u32, u64) needs { Keyboard } {
+    let .Some(event) = tecla.mac_event(e) else { return (-1, 0, 0) }
+    defer Keyboard.let_go(event)
+    (Keyboard.field(event, 9), Keyboard.kind_of(event), Keyboard.flags(event))
+}
+
+@target(os: "macos")
+test "given planned events: should make the macOS events of a real keyboard" {
+    provide { std.Unsafe, Keyboard } {
+        assert made(keys.Event { code: 0, down: true, shift: true, ch: 'A' }) == (0, 10, 0x20102)
+        assert made(keys.Event { code: 0, down: false, ch: 'a' }) == (0, 11, 0x100)
+        assert made(keys.Event { code: keys.SHIFT, down: true, shift: true }) == (56, 12, 0x20102)
+        assert made(keys.Event { code: keys.SHIFT, down: false }) == (56, 12, 0x100)
+        assert made(keys.Event { code: 82, down: true, option: true }) == (82, 10, 0x280120)
+    }
+}

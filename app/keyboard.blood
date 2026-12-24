@@ -1,13 +1,88 @@
 /// What macOS offers for keyboard layouts and key events.
 namespace tecla
 
-/// The active keyboard, read anew for each text because people switch it.
-pub fn active_layout() -> keys.Layout { keys.Layout.new() }
+const SHIFT_HELD: u64 = 0x20002
+const OPTION_HELD: u64 = 0x80020
+const ON_KEYPAD: u64 = 0x200000
+/// Set on every event of a real keyboard.
+const FROM_A_KEY: u64 = 0x100
+const LAST_KEY: u16 = 127
+
+pub shareable extern service Keyboard {
+    fn source() -> Option<Obj> = "TISCopyCurrentKeyboardLayoutInputSource"
+    @c_symbol("kTISPropertyUnicodeKeyLayoutData") fn layout_name() -> std.ffi.Ptr<Obj>
+    fn property(source: Obj, name: Obj) -> Option<Obj> = "TISGetInputSourceProperty"
+    fn bytes(data: Obj) -> u64 = "CFDataGetBytePtr"
+    fn kind() -> u8 = "LMGetKbdType"
+    fn translate(layout: u64, code: u16, action: u16, mods: u32, kind: u32, options: u32, mut dead: u32, room: u64, mut length: u64, @ptr mut out: [u16]) -> i32 = "UCKeyTranslate"
+    fn let_go(o: Obj) = "CFRelease"
+
+    fn allowed() -> bool = "CGPreflightPostEventAccess"
+    fn ask() -> bool = "CGRequestPostEventAccess"
+    fn event_source(state: i32) -> Option<Obj> = "CGEventSourceCreate"
+    fn event(source: Option<Obj>, code: u16, down: bool) -> Option<Obj> = "CGEventCreateKeyboardEvent"
+    fn set_flags(e: Obj, flags: u64) = "CGEventSetFlags"
+    fn set_text(e: Obj, length: u64, @ptr text: [u16]) = "CGEventKeyboardSetUnicodeString"
+    fn post(tap: u32, e: Obj) = "CGEventPost"
+    fn flags(e: Obj) -> u64 = "CGEventGetFlags"
+    fn kind_of(e: Obj) -> u32 = "CGEventGetType"
+    fn field(e: Obj, which: u32) -> i64 = "CGEventGetIntegerValueField"
+}
+
+/// The active keyboard, read anew for each text because people switch it. Empty if macOS won't say.
+pub fn active_layout() -> keys.Layout needs { Keyboard, std.Unsafe } {
+    let layout = keys.Layout.new()
+    let .Some(source) = Keyboard.source() else { return layout }
+    if Keyboard.property(source, Keyboard.layout_name().read()) is .Some(data) {
+        for shift in [false, true] {
+            for code in 0u16..=LAST_KEY {
+                if on_keypad(code) { continue }
+                if written_by(Keyboard.bytes(data), code, shift) is .Some(ch) { layout.add(ch, keys.Key { code, shift }) }
+            }
+        }
+    }
+    Keyboard.let_go(source)
+    layout
+}
+
+/// The one character a key writes. A dead key writes none until the next key.
+priv fn written_by(layout: u64, code: u16, shift: bool) -> Option<u32> needs { Keyboard } {
+    let dead: u32 = 0
+    let length: u64 = 0
+    let out: [u16; 4] = [0, 0, 0, 0]
+    let status = Keyboard.translate(layout, code, 0, if shift { 2 } else { 0 }, Keyboard.kind().to_u32(), 0, mut dead, 4, mut length, mut out)
+    if status != 0 || length != 1 || out[0] < 0x20 || out[0] == 0x7F { return .None }
+    .Some(out[0].to_u32())
+}
+
+priv fn on_keypad(code: u16) -> bool { code >= 65 && code <= 92 }
 
 /// Whether macOS lets tecla type into other apps.
-pub fn may_type() -> bool { false }
+pub fn may_type() -> bool needs { Keyboard } { Keyboard.allowed() }
 
 /// Makes macOS ask for that permission.
-pub fn ask_to_type() {}
+pub fn ask_to_type() needs { Keyboard } { let _ = Keyboard.ask() }
 
-pub fn post(e: keys.Event) { let _ = e }
+/// The macOS event for `e`. Says exactly what is held, so that a key under the user's finger doesn't get in.
+pub fn mac_event(e: keys.Event) -> Option<Obj> needs { Keyboard } {
+    let source = Keyboard.event_source(1)
+    let made = Keyboard.event(source, e.code, e.down)
+    if source is .Some(s) { Keyboard.let_go(s) }
+    let .Some(event) = made else { return .None }
+    let flags = FROM_A_KEY
+    if e.shift { flags |= SHIFT_HELD }
+    if e.option { flags |= OPTION_HELD }
+    if on_keypad(e.code) { flags |= ON_KEYPAD }
+    Keyboard.set_flags(event, flags)
+    if e.ch > 0xFFFF {
+        let rest = e.ch - 0x10000
+        Keyboard.set_text(event, 2, [(0xD800 + (rest >> 10)).to_u16(), (0xDC00 + (rest & 0x3FF)).to_u16()])
+    } else if e.ch != 0 { Keyboard.set_text(event, 1, [e.ch.to_u16()]) }
+    .Some(event)
+}
+
+pub fn post(e: keys.Event) needs { Keyboard } {
+    let .Some(event) = mac_event(e) else { return }
+    Keyboard.post(0, event)
+    Keyboard.let_go(event)
+}
