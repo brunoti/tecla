@@ -1,6 +1,6 @@
 #!/bin/bash
 # Draws docs/demo.webp and docs/demo.png, the picture at the top of the README, from docs/demo.html.
-# Needs agent-browser and the webp tools (cwebp, img2webp).
+# Needs agent-browser and img2webp.
 set -eu
 cd "$(dirname "$0")/.."
 frames=$(mktemp -d); trap 'agent-browser --session tecla-demo close >/dev/null 2>&1 || true; rm -rf "$frames"' EXIT
