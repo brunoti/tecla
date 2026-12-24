@@ -1,67 +1,18 @@
-/// ⌃⌥V, heard in two ways. Carbon needs no permission, so it works from the first start. But with a corporate VM
-/// in front it stays silent, so once tecla has its permission it also looks at the keys itself and takes the
-/// shortcut before anyone else gets it.
+/// ⌃⌘V, through Carbon, which needs no permission and sees no other key.
 namespace tecla
 
 const V: u32 = 9
-const CONTROL_OPTION: u32 = 0x1800
-const ALL_MODIFIERS: u64 = 0x1E0000
-const HELD: u64 = 0xC0000
-const KEY_DOWN: u32 = 10
-/// macOS turns a tap off when it was slow once, or for a password field.
-const TURNED_OFF: u32 = 0xFFFF_FFFE
-
-pub extern service Tap {
-    fn new(place: u32, at: u32, options: u32, kinds: u64, call: std.ffi.CFn<fn(u64, u32, Obj, u64) -> u64>, data: u64) -> Option<Obj> = "CGEventTapCreate"
-    fn turn_on(tap: Obj, on: bool) = "CGEventTapEnable"
-    fn source(alloc: u64, tap: Obj, order: i64) -> Obj = "CFMachPortCreateRunLoopSource"
-    fn main_loop() -> Obj = "CFRunLoopGetMain"
-    fn add_source(loops: Obj, source: Obj, mode: Obj) = "CFRunLoopAddSource"
-    @c_symbol("kCFRunLoopCommonModes") fn all_modes() -> std.ffi.Ptr<Obj>
-    fn let_go(o: Obj) = "CFRelease"
-    fn flags(e: Obj) -> u64 = "CGEventGetFlags"
-    fn field(e: Obj, which: u32) -> i64 = "CGEventGetIntegerValueField"
-    @c_symbol("tecla_tapped") fn at_tapped() -> std.ffi.CFn<fn(u64, u32, Obj, u64) -> u64>
-}
-
-pub fn is_shortcut(kind: u32, code: i64, flags: u64) -> bool { kind == KEY_DOWN && code == V.to_i64() && (flags & ALL_MODIFIERS) == HELD }
+const CONTROL_COMMAND: u32 = 0x1100
 
 pub fn listen() -> bool needs { Mac } {
     let handler: u64 = 0
     let key: u64 = 0
     Mac.add_handler(Mac.app_target(), Mac.at_hotkey(), 1, [EventType { class: 0x6B65_7962, kind: 5 }], 0, mut handler) == 0
-        && Mac.add_hotkey(V, CONTROL_OPTION, HotKeyId { signature: 0x7465_636C, id: 1 }, Mac.app_target(), 0, mut key) == 0
-}
-
-/// Begins to look at the keys, once, as soon as macOS allows it.
-pub fn watch_keys() needs { Mac, Keyboard, Tap, std.Unsafe } {
-    if state().tap is .Some(_) || !may_type() { return }
-    let .Some(tap) = Tap.new(1, 0, 0, 1 << KEY_DOWN.to_u64(), Tap.at_tapped(), 0) else { return }
-    let source = Tap.source(0, tap, 0)
-    Tap.add_source(Tap.main_loop(), source, Tap.all_modes().read())
-    Tap.let_go(source)
-    keep_tap(tap)
-}
-
-/// Every key comes through here before its app gets it, so this only looks and leaves the work for later.
-@c_fn("tecla_tapped")
-pub fn on_tapped(_proxy: u64, kind: u32, event: Obj, _data: u64) -> u64 {
-    provide { std.Unsafe, Mac, Tap } {
-        if kind >= TURNED_OFF { if state().tap is .Some(tap) { Tap.turn_on(tap, true) }; return event.raw }
-        if !is_shortcut(kind, Tap.field(event, 9), Tap.flags(event)) { return event.raw }
-        // Held down, it counts once.
-        if Tap.field(event, 8) == 0 { Mac.after(me(), Mac.sel(c"toggle:"), .None, 0.0) }
-        0
-    }
+        && Mac.add_hotkey(V, CONTROL_COMMAND, HotKeyId { signature: 0x7465_636C, id: 1 }, Mac.app_target(), 0, mut key) == 0
 }
 
 @c_fn("tecla_hotkey")
 pub fn on_hotkey(_next: u64, _event: u64, _data: u64) -> i32 {
-    provide { Mac } { Mac.after(me(), Mac.sel(c"toggle:"), .None, 0.0) }
+    provide { std.Unsafe, Mac, Keyboard } { toggle() }
     0
-}
-
-@c_fn("tecla_toggle")
-pub fn on_toggle(_me: Obj, _cmd: Obj, _arg: Option<Obj>) {
-    provide { std.Unsafe, Mac, Keyboard, Tap } { watch_keys(); toggle() }
 }

@@ -28,7 +28,6 @@ pub struct State {
     tape: Tape
     /// The Windows App that tecla put into Unicode mode and has to put back, or 0.
     switched: i32
-    tap: Option<Obj>
 }
 
 /// The app's delegate.
@@ -41,7 +40,7 @@ pub fn state() -> State needs { Mac, std.Unsafe } { slot().read() }
 
 /// The delegate is new: nothing is known yet.
 pub fn begin_state() needs { Mac, std.Unsafe } {
-    slot().write(State { parts: .None, previous: .None, phase: .Idle, tape: Tape { at: 0, count: 0 }, switched: 0, tap: .None })
+    slot().write(State { parts: .None, previous: .None, phase: .Idle, tape: Tape { at: 0, count: 0 }, switched: 0 })
 }
 
 // Each writes one thing and calls nothing in between, so a handler that macOS runs inside another one can't
@@ -49,6 +48,5 @@ pub fn begin_state() needs { Mac, std.Unsafe } {
 pub fn keep_parts(p: Parts) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.parts = .Some(p); at.write(s) }
 pub fn keep_previous(app: Option<Obj>) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.previous = app; at.write(s) }
 pub fn keep_phase(p: Phase) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.phase = p; at.write(s) }
-pub fn keep_tape(t: Tape) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.tape = t; at.write(s) }
 pub fn keep_switched(pid: i32) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.switched = pid; at.write(s) }
-pub fn keep_tap(tap: Obj) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.tap = .Some(tap); at.write(s) }
+pub fn keep_tape(t: Tape) needs { Mac, std.Unsafe } { let at = slot(); let s = at.read(); s.tape = t; at.write(s) }

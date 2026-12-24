@@ -7,11 +7,11 @@ Brazilian Portuguese.
 ## Use
 
 1. Click where the text should go.
-2. Press ⌃⌥V. A small panel opens.
+2. Press ⌃⌘V. A small panel opens.
 3. Press Enter to type what is on the clipboard. The panel shows how long it is, never what it says. Or dictate, paste
    or type into the field first, and Enter types that.
 
-Shift+Enter breaks the line and Escape closes. ⌃⌥V while it types stops it, and so does another app coming to the
+Shift+Enter breaks the line and Escape closes. ⌃⌘V while it types stops it, and so does another app coming to the
 front. If one character can't be typed, nothing is.
 
 macOS asks for the Accessibility permission the first time.

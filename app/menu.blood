@@ -1,7 +1,7 @@
 /// The icon in the menu bar, its menu, and the Edit menu nobody sees.
 namespace tecla
 
-const SHORTCUT_MODS: u64 = 0xC0000
+const SHORTCUT_MODS: u64 = 0x140000
 const COMMAND: u64 = 0x100000
 const COMMAND_SHIFT: u64 = 0x120000
 
