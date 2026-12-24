@@ -215,7 +215,7 @@ pub fn on_left(_me: Obj, _cmd: Obj, _note: Obj) {
 
 @c_fn("tecla_allow")
 pub fn on_allow(_me: Obj, _cmd: Obj, _sender: Obj) {
-    provide { Mac, Keyboard } {
+    provide { std.Unsafe, Mac, Keyboard } {
         ask_to_type()
         let _ = Mac.open_url(Mac.workspace(Mac.workspace_class()), Mac.url(Mac.url_class(), text(c"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")))
     }

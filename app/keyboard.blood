@@ -17,8 +17,12 @@ pub shareable extern service Keyboard {
     fn translate(layout: u64, code: u16, action: u16, mods: u32, kind: u32, options: u32, mut dead: u32, room: u64, mut length: u64, @ptr mut out: [u16]) -> i32 = "UCKeyTranslate"
     fn let_go(o: Obj) = "CFRelease"
 
-    fn allowed() -> bool = "CGPreflightPostEventAccess"
-    fn ask() -> bool = "CGRequestPostEventAccess"
+    fn allowed() -> bool = "AXIsProcessTrusted"
+    fn allowed_or_ask(options: Obj) -> bool = "AXIsProcessTrustedWithOptions"
+    @c_symbol("kAXTrustedCheckOptionPrompt") fn ask_option() -> std.ffi.Ptr<Obj>
+    @c_symbol("kCFBooleanTrue") fn yes() -> std.ffi.Ptr<Obj>
+    @objc_class("NSDictionary") fn dictionary_class() -> Obj
+    @objc("dictionaryWithObject:forKey:") fn dictionary(cls: Obj, value: Obj, key: Obj) -> Obj
     fn event_source(state: i32) -> Option<Obj> = "CGEventSourceCreate"
     fn event(source: Option<Obj>, code: u16, down: bool) -> Option<Obj> = "CGEventCreateKeyboardEvent"
     fn set_flags(e: Obj, flags: u64) = "CGEventSetFlags"
@@ -61,8 +65,10 @@ priv fn on_keypad(code: u16) -> bool { code >= 65 && code <= 92 }
 /// Whether macOS lets tecla type into other apps.
 pub fn may_type() -> bool needs { Keyboard } { Keyboard.allowed() }
 
-/// Makes macOS ask for that permission.
-pub fn ask_to_type() needs { Keyboard } { let _ = Keyboard.ask() }
+/// Makes macOS ask for that permission and put tecla on its list. CGRequestPostEventAccess does neither.
+pub fn ask_to_type() needs { Keyboard, std.Unsafe } {
+    let _ = Keyboard.allowed_or_ask(Keyboard.dictionary(Keyboard.dictionary_class(), Keyboard.yes().read(), Keyboard.ask_option().read()))
+}
 
 /// Whether a finger is on Shift, Control, Option or Command. It would change what gets typed.
 pub fn modifier_held() -> bool needs { Keyboard } { (Keyboard.held(1) & 0x1E0000) != 0 }

@@ -1,39 +1,158 @@
 {
-  "fill" : {
-    "linear-gradient" : ["display-p3:0.50000,0.01500,0.08000,1.00000", "display-p3:0.05000,0.00000,0.01500,1.00000"],
-    "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } }
+  "fill": {
+    "linear-gradient": [
+      "display-p3:0.42000,0.01200,0.07000,1.00000",
+      "display-p3:0.03500,0.00000,0.01200,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
   },
-  "groups" : [
+  "groups": [
     {
-      "layers" : [
+      "layers": [
         {
-          "fill" : { "linear-gradient" : ["display-p3:1.00000,0.30000,0.34000,1.00000", "display-p3:0.82000,0.01000,0.09000,1.00000"],
-            "orientation" : { "start" : { "x" : 0.5, "y" : 0.24 }, "stop" : { "x" : 0.5, "y" : 0.68 } } },
-          "glass" : true, "image-name" : "blood.svg", "name" : "blood"
-        },
-        {
-          "fill" : { "linear-gradient" : ["display-p3:0.85000,0.02000,0.10000,1.00000", "display-p3:1.00000,0.20000,0.26000,1.00000"],
-            "orientation" : { "start" : { "x" : 0.5, "y" : 0.64 }, "stop" : { "x" : 0.5, "y" : 0.8 } } },
-          "glass" : true, "image-name" : "drop.svg", "name" : "drop"
+          "fill": {
+            "solid": "extended-srgb:1.00000,0.97000,0.96000,1.00000"
+          },
+          "glass": false,
+          "image-name": "eyes-0.svg",
+          "name": "eyes"
         }
       ],
-      "lighting" : "individual",
-      "shadow" : { "kind" : "layer-color", "opacity" : 0.8 },
-      "specular" : true,
-      "translucency" : { "enabled" : true, "value" : 0.3 }
+      "lighting": "individual",
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
     },
     {
-      "layers" : [
-        { "fill" : { "linear-gradient" : ["extended-srgb:1.00000,0.86000,0.88000,0.28000", "extended-srgb:1.00000,0.60000,0.66000,0.08000"],
-            "orientation" : { "start" : { "x" : 0.3, "y" : 0.1 }, "stop" : { "x" : 0.7, "y" : 0.9 } } },
-          "glass" : true, "image-name" : "key.svg", "name" : "key" }
+      "layers": [
+        {
+          "fill": {
+            "linear-gradient": [
+              "display-p3:1.00000,0.27000,0.32000,1.00000",
+              "display-p3:0.72000,0.00000,0.07000,1.00000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.5,
+                "y": 0.08
+              },
+              "stop": {
+                "x": 0.5,
+                "y": 0.72
+              }
+            }
+          },
+          "glass": true,
+          "image-name": "blood-1.svg",
+          "name": "blood"
+        }
       ],
-      "blur-material" : 0.5,
-      "shadow" : { "kind" : "neutral", "opacity" : 0.7 },
-      "specular" : true,
-      "translucency" : { "enabled" : true, "value" : 0.7 }
+      "lighting": "individual",
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.75
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
+      }
     },
-    { "layers" : [ { "glass" : false, "image-name" : "glow.svg", "name" : "glow" } ], "specular" : false, "shadow" : { "kind" : "none", "opacity" : 0 }, "translucency" : { "enabled" : false, "value" : 0 } }
+    {
+      "layers": [
+        {
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,0.90000,0.92000,0.42000",
+              "extended-srgb:1.00000,0.65000,0.70000,0.14000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.5,
+                "y": 0.5
+              },
+              "stop": {
+                "x": 0.5,
+                "y": 0.95
+              }
+            }
+          },
+          "glass": true,
+          "image-name": "keys-2.svg",
+          "name": "keys"
+        },
+        {
+          "fill": {
+            "linear-gradient": [
+              "extended-srgb:1.00000,0.70000,0.72000,0.95000",
+              "extended-srgb:1.00000,0.14000,0.24000,0.80000"
+            ],
+            "orientation": {
+              "start": {
+                "x": 0.5,
+                "y": 0.66
+              },
+              "stop": {
+                "x": 0.5,
+                "y": 0.92
+              }
+            }
+          },
+          "glass": true,
+          "image-name": "pressed-3.svg",
+          "name": "pressed"
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.6
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.4
+      },
+      "blur-material": 0.4
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "glow-4.svg",
+          "name": "glow"
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
   ],
-  "supported-platforms" : { "squares" : ["macOS"] }
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
 }
