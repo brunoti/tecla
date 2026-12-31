@@ -5,24 +5,17 @@ const WIDE: f64 = 460.0
 const HIGH: f64 = 132.0
 const EDGE: f64 = 20.0
 const ROUND: f64 = 30.0
-/// FluidVoice looks 0.15 s after its paste whether the text is there. It has to find it.
-const LET_IT_LOOK: f64 = 0.35
 
 /// Why nothing was typed.
 @derive(Copy, Eq, Show)
-pub enum Trouble { NoPermission, CapsLock, Unreachable { ch: u32 }, NoUnicodeMode, NothingCopied, NoVoice, NoVoiceShortcut }
+pub enum Trouble { NoPermission, CapsLock, Unreachable { ch: u32 }, NoUnicodeMode, NothingCopied }
 
 priv fn characters(n: u64, what: str) -> str { if n == 1 { "1 caractere $what" } else { "$n caracteres ${what}s" } }
 
 /// The note under the field. `field` and `copied` are lengths: the clipboard may hold a password, so its text is
 /// never shown.
-pub fn note(talk: Talk, field: u64, copied: u64) -> str {
-    match talk {
-        .Calling { ending: false, .. } => "Chamando o FluidVoice…"
-        .Listening => "⌃⌘D termina e digita"
-        .Calling { ending: true, .. } | .Writing => "Escrevendo o que você disse…"
-        .Quiet => if field > 0 { "Shift+Enter quebra a linha" } else if copied > 0 { characters(copied, "copiado") } else { "Nada copiado" }
-    }
+pub fn note(field: u64, copied: u64) -> str {
+    if field > 0 { "Shift+Enter quebra a linha" } else if copied > 0 { characters(copied, "copiado") } else { "Nada copiado" }
 }
 
 pub fn explain(t: Trouble) -> str {
@@ -36,9 +29,7 @@ pub fn explain(t: Trouble) -> str {
             "Não dá para digitar “$shown” aí. Nada foi digitado"
         }
         .NoUnicodeMode => "Com acento, só com Keyboard Mode > Unicode no Windows App"
-        .NothingCopied => "Nada copiado. Dite, cole ou digite acima"
-        .NoVoice => "Abra o FluidVoice para ditar"
-        .NoVoiceShortcut => "Escolha um atalho de teclado no FluidVoice"
+        .NothingCopied => "Nada copiado. Cole ou digite acima"
     }
 }
 
@@ -66,25 +57,14 @@ priv fn say(p: Parts, line: str, go: bool, allow: bool) needs { Mac } {
 }
 
 priv fn complain(p: Parts, t: Trouble) needs { Mac, std.Unsafe } {
-    keep_talk(.Quiet)
-    show_talk(p, false)
     say(p, explain(t), false, t == .NoPermission)
 }
 
-/// The moving bars next to the field's first line.
-priv fn show_talk(p: Parts, listening: bool) needs { Mac } {
-    if p.wave is .Some(w) { Mac.set_hidden(w, !listening) }
-    Mac.set_label(p.placeholder, text(if listening { c"Pode falar" } else { c"Dite, cole ou digite aqui" }))
-    Mac.set_frame(p.placeholder, Rect { x: if listening { EDGE + 36.0 } else { EDGE }, y: HIGH - 45.0, w: 300.0, h: 22.0 })
-}
-
 priv fn refresh(p: Parts) needs { Mac, std.Unsafe } {
-    let talk = state().talk
     let typed = length(field_text(p))
     let copied = if typed > 0 { 0 } else { length(copied_text()) }
-    show_talk(p, talk == .Listening && typed == 0)
-    Mac.set_hidden(p.placeholder, typed > 0 || talk == .Writing)
-    say(p, note(talk, typed, copied), talk == .Quiet && typed + copied > 0, false)
+    Mac.set_hidden(p.placeholder, typed > 0)
+    say(p, note(typed, copied), typed + copied > 0, false)
 }
 
 /// Says where the text goes, and keeps the button to the right.
@@ -172,20 +152,18 @@ pub fn build_panel() -> Parts needs { Mac } {
     plain(field)
     Mac.set_delegate(field, me())
     let colors = Mac.color_class()
-    let placeholder = build_label(text(c""), 17.0, Mac.faint(colors), all)
+    let placeholder = build_label(text(c"Cole ou digite aqui"), 17.0, Mac.faint(colors), Rect { x: EDGE, y: HIGH - 45.0, w: 300.0, h: 22.0 })
     let line = build_label(text(c""), 12.0, Mac.quiet(colors), all)
     let go = build_button(glass, text(c"Digitar"), c"submit:", true)
     let allow = build_button(glass, text(c"Liberar…"), c"allow:", false)
     Mac.fit(allow)
     let size = Mac.frame(allow)
     Mac.set_frame(allow, Rect { x: WIDE - 14.0 - size.w, y: 12.0, w: size.w, h: size.h })
-    let wave = build_wave(Rect { x: EDGE, y: HIGH - 44.0, w: 28.0, h: 22.0 })
     for v in [scroll, placeholder, line, go, allow] { Mac.add_view(sheet, v) }
-    if wave is .Some(w) { Mac.add_view(sheet, w) }
     let pill = build_pill()
     Mac.add_view(glass.inside, sheet)
     Mac.add_view(glass.inside, pill.view)
-    Parts { panel, glass, sheet, field, placeholder, wave, note: line, go, allow, pill }
+    Parts { panel, glass, sheet, field, placeholder, note: line, go, allow, pill }
 }
 
 pub fn holds(r: Rect, p: Point) -> bool { p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h }
@@ -212,16 +190,14 @@ priv fn app_behind() -> Option<Obj> needs { Mac } {
 /// Whether the window is open as the panel. As the pill it is tecla's own business.
 priv fn is_open() -> bool needs { Mac, std.Unsafe } { let s = state(); if s.parts is .Some(p) { Mac.is_visible(p.panel) && !s.pill } else { false } }
 
-/// Makes tecla the active app, because that is where dictation gets pasted.
-pub fn open_panel() needs { Mac, Voice, std.Unsafe } {
+/// Makes tecla the active app, because that is where the keyboard and a paste go.
+pub fn open_panel() needs { Mac, std.Unsafe } {
     let .Some(p) = state().parts else { return }
     if app_behind() is .Some(app) {
         if state().previous is .Some(old) { Mac.release(old) }
         keep_previous(.Some(Mac.retain(app)))
     }
     keep_pill(false)
-    keep_talk(.Quiet)
-    keep_seen(clipboard_change())
     Mac.set_hidden(p.pill.view, true)
     Mac.set_hidden(p.sheet, false)
     Mac.ignore_mouse(p.panel, false)
@@ -236,7 +212,6 @@ pub fn open_panel() needs { Mac, Voice, std.Unsafe } {
 
 /// Forgets what was in the panel.
 priv fn clear_panel(p: Parts) needs { Mac, std.Unsafe } {
-    keep_talk(.Quiet)
     Mac.set_typed(p.field, text(c""))
     if Mac.undo(p.field) is .Some(u) { Mac.forget_undo(u) }
 }
@@ -250,41 +225,9 @@ priv fn give_back() needs { Mac, std.Unsafe } {
 }
 
 /// ⌃⌘V opens the panel, closes it, or stops typing.
-pub fn toggle() needs { Mac, Keyboard, Voice, std.Unsafe } {
+pub fn toggle() needs { Mac, Keyboard, std.Unsafe } {
     let .Some(p) = state().parts else { return }
     if is_typing() { stop_typing() } else if is_open() { close_panel(p); give_back() } else { open_panel() }
-}
-
-/// ⌃⌘D opens the panel and has FluidVoice listen, or ends that.
-pub fn dictate() needs { Mac, Keyboard, Voice, std.Unsafe } {
-    let .Some(p) = state().parts else { return }
-    if is_typing() { stop_typing(); return }
-    if !is_open() { open_panel() }
-    if !voice_runs() { complain(p, .NoVoice); return }
-    if !may_type() { complain(p, .NoPermission); return }
-    if voice_shortcut() is .None { complain(p, .NoVoiceShortcut); return }
-    keep_talk(.Calling { until: std.perf.now_ns() + PATIENCE_NS, ending: state().talk == .Listening })
-    refresh(p)
-    Mac.after(me(), Mac.sel(c"talk:"), .None, 0.02)
-}
-
-@c_fn("tecla_talk")
-pub fn on_talk(_me: Obj, _cmd: Obj, _arg: Option<Obj>) {
-    provide { std.Unsafe, Mac, Keyboard, Voice } {
-        let s = state()
-        let .Some(p) = s.parts else { return }
-        let .Calling { until, ending } = s.talk else { return }
-        let ready = front_app() is .Some(app) && Mac.pid_of(app) == Mac.own_pid() && !modifier_held()
-        match call(ready, until, std.perf.now_ns()) {
-            .Wait => { Mac.after(me(), Mac.sel(c"talk:"), .None, 0.02); return }
-            .Press => {
-                if voice_shortcut() is .Some(chord) { press(chord) }
-                keep_talk(if ending { .Writing } else { .Listening })
-            }
-            .GiveUp => { keep_talk(.Quiet); Mac.beep() }
-        }
-        refresh(p)
-    }
 }
 
 priv fn submit(p: Parts) needs { Mac, Keyboard, Menus, std.Unsafe } fails { Trouble } {
@@ -311,33 +254,15 @@ priv fn try_submit() needs { Mac, Keyboard, Menus, std.Unsafe } {
     try { submit(p)? } catch { t => complain(p, t) }
 }
 
-/// The button, and a dictation that has arrived.
+/// The button.
 @c_fn("tecla_submit")
 pub fn on_submit(_me: Obj, _cmd: Obj, _sender: Option<Obj>) {
     provide { std.Unsafe, Mac, Keyboard, Menus } { try_submit() }
 }
 
-@c_fn("tecla_dictate")
-pub fn on_dictate(_me: Obj, _cmd: Obj, _sender: Option<Obj>) {
-    provide { std.Unsafe, Mac, Keyboard, Voice } { dictate() }
-}
-
-/// A dictation counts once, and only if it came after the panel opened: typing a letter while an older one is
-/// still on the clipboard must not send that letter off.
-pub fn is_news(dictation: bool, change: i64, seen: i64) -> bool { dictation && change > seen }
-
 @c_fn("tecla_changed")
 pub fn on_changed(_me: Obj, _cmd: Obj, _note: Obj) {
-    provide { std.Unsafe, Mac, Voice } {
-        let .Some(p) = state().parts else { return }
-        let change = clipboard_change()
-        if is_news(holds_dictation(), change, state().seen) {
-            keep_seen(change)
-            keep_talk(.Writing)
-            Mac.after(me(), Mac.sel(c"submit:"), .None, LET_IT_LOOK)
-        }
-        refresh(p)
-    }
+    provide { std.Unsafe, Mac } { if state().parts is .Some(p) { refresh(p) } }
 }
 
 /// Enter and Escape. Everything else, Shift+Enter too, is the field's own business.

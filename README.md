@@ -6,7 +6,7 @@
 </p>
 
 Some corporate virtual machines block pasting. Tecla presses the keys for you instead: a password you copied, a sentence
-you dictated. It was made for Microsoft's Windows App and types into other Mac apps too.
+you wrote. It was made for Microsoft's Windows App and types into other Mac apps too.
 
 It is a small program in the menu bar, written in [Blood](https://github.com/anomalyco/blood), for macOS 15 or later on
 Apple silicon. The interface is in Brazilian Portuguese.
@@ -17,22 +17,17 @@ Apple silicon. The interface is in Brazilian Portuguese.
 2. Press <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>V</kbd>.
 3. Press <kbd>↩</kbd> to type what you copied, or paste or type something else first.
 
-To dictate, press <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>D</kbd> instead, speak, and press it again.
-
 | Key | In the panel | While typing |
 |---|---|---|
 | <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>V</kbd> | closes it | stops |
-| <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>D</kbd> | starts or ends a dictation | stops |
 | <kbd>↩</kbd> | types the text | |
 | <kbd>⇧</kbd> <kbd>↩</kbd> | breaks the line | |
 | <kbd>esc</kbd> | closes it | |
 
 ## Dictation
 
-Tecla works with [FluidVoice](https://github.com/altic-dev/FluidVoice), which turns speech into text on the Mac.
-<kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>D</kbd> presses FluidVoice's own shortcut for you, so FluidVoice needs a shortcut with a key, not a
-modifier alone. What you said is typed as soon as it arrives, without <kbd>↩</kbd>, so a mistake in it is typed too.
-Leave FluidVoice's text insertion on Reliable Paste: that is how Tecla knows a dictation from any other paste.
+Tecla doesn't dictate. Use [FluidVoice](https://github.com/altic-dev/FluidVoice), a separate app that turns speech into
+text on the Mac: open Tecla's panel, dictate into it with FluidVoice's own shortcut, check the text and press <kbd>↩</kbd>.
 
 ## Made for passwords
 

@@ -14,14 +14,13 @@ pub fn build_icon() needs { Mac } {
     if image is .Some(i) { Mac.set_image(Mac.button_of(item), i) }
     let menu = Mac.new(Mac.menu_class())
     Mac.set_entry_mods(Mac.add_entry(menu, text(c"Abrir tecla"), .Some(Mac.sel(c"open:")), text(c"v")), SHORTCUT_MODS)
-    Mac.set_entry_mods(Mac.add_entry(menu, text(c"Ditar"), .Some(Mac.sel(c"dictate:")), text(c"d")), SHORTCUT_MODS)
     Mac.set_state(Mac.add_entry(menu, text(c"Abrir no login"), .Some(Mac.sel(c"login:")), text(c"")), if opens_at_login() { 1 } else { 0 })
     Mac.add_item(menu, Mac.separator(Mac.menu_item_class()))
     let _ = Mac.add_entry(menu, text(c"Sair"), .Some(Mac.sel(c"terminate:")), text(c""))
     Mac.set_menu(item, menu)
 }
 
-/// ⌘V and its siblings only work in an app whose main menu has them, and dictation arrives as ⌘V.
+/// ⌘V and its siblings only work in an app whose main menu has them.
 pub fn build_edit_menu() needs { Mac } {
     let bar = Mac.new(Mac.menu_class())
     let edit = Mac.init_menu(Mac.alloc(Mac.menu_class()), text(c"Editar"))
@@ -36,13 +35,13 @@ pub fn build_edit_menu() needs { Mac } {
 
 @c_fn("tecla_open")
 pub fn on_open(_me: Obj, _cmd: Obj, _sender: Option<Obj>) {
-    provide { std.Unsafe, Mac, Voice } { open_panel() }
+    provide { std.Unsafe, Mac } { open_panel() }
 }
 
 /// Opening tecla again from Finder or Spotlight opens the panel.
 @c_fn("tecla_reopen")
 pub fn on_reopen(_me: Obj, _cmd: Obj, _app: Obj, _visible: bool) -> bool {
-    provide { std.Unsafe, Mac, Voice } { open_panel() }
+    provide { std.Unsafe, Mac } { open_panel() }
     false
 }
 
