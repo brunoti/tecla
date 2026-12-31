@@ -75,16 +75,3 @@ pub fn creature(flat: bool, move size: Size) -> Option<Obj> needs { Mac } {
     Mac.set_template(image, flat)
     .Some(image)
 }
-
-/// Bars that move while FluidVoice listens.
-pub fn build_wave(move frame: Rect) -> Option<Obj> needs { Mac } {
-    let .Some(image) = Mac.symbol(Mac.image_class(), text(c"waveform"), text(c"ouvindo")) else { return .None }
-    let v = Mac.image_view(Mac.image_view_class(), image)
-    Mac.set_view_tint(v, blood_red())
-    Mac.set_symbol_size(v, Mac.symbol_size(Mac.symbol_size_class(), 20.0, 0.3))
-    Mac.set_frame(v, move frame)
-    if !Mac.less_motion(Mac.workspace(Mac.workspace_class())) {
-        Mac.animate_symbol(v, Mac.symbol_effect(Mac.variable_color_class()), Mac.repeating(Mac.effect_options_class()))
-    }
-    .Some(v)
-}

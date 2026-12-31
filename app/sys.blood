@@ -50,15 +50,12 @@ pub shareable extern service Mac {
     @c_symbol("tecla_no") fn at_no() -> std.ffi.CFn<fn(Obj, Obj) -> bool>
     @c_symbol("tecla_outside") fn at_outside() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("tecla_submit") fn at_submit() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
-    @c_symbol("tecla_dictate") fn at_dictate() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
-    @c_symbol("tecla_talk") fn at_talk() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_fold") fn at_fold() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_restore") fn at_restore() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_tick") fn at_tick() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("tecla_hotkey") fn at_hotkey() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
 
     // the global shortcuts
-    fn event_part(event: u64, name: u32, kind: u32, found: u64, size: u64, needed: u64, mut out: HotKeyId) -> i32 = "GetEventParameter"
     fn app_target() -> Obj = "GetApplicationEventTarget"
     fn add_handler(target: Obj, call: std.ffi.CFn<fn(u64, u64, u64) -> i32>, count: u64, @ptr kinds: [EventType], data: u64, mut out: u64) -> i32 = "InstallEventHandler"
     fn add_hotkey(code: u32, mods: u32, move id: HotKeyId, target: Obj, options: u32, mut out: u64) -> i32 = "RegisterEventHotKey"
@@ -173,15 +170,6 @@ pub shareable extern service Mac {
     @objc("CGColor") fn cg_color(c: Obj) -> Obj
     @objc_class("NSImageView") fn image_view_class() -> Obj
     @objc("imageViewWithImage:") fn image_view(cls: Obj, image: Obj) -> Obj
-    @objc("setContentTintColor:") fn set_view_tint(v: Obj, color: Obj)
-    @objc_class("NSImageSymbolConfiguration") fn symbol_size_class() -> Obj
-    @objc("configurationWithPointSize:weight:") fn symbol_size(cls: Obj, points: f64, weight: f64) -> Obj
-    @objc("setSymbolConfiguration:") fn set_symbol_size(v: Obj, size: Obj)
-    @objc_class("NSSymbolVariableColorEffect") fn variable_color_class() -> Obj
-    @objc("effect") fn symbol_effect(cls: Obj) -> Obj
-    @objc_class("NSSymbolEffectOptions") fn effect_options_class() -> Obj
-    @objc("optionsWithRepeating") fn repeating(cls: Obj) -> Obj
-    @objc("addSymbolEffect:options:") fn animate_symbol(v: Obj, effect: Obj, options: Obj)
     @objc("initWithFrame:") fn init_view(v: Obj, move frame: Rect) -> Obj
     @objc("setMaterial:") fn set_material(v: Obj, kind: i64)
     @objc("setFrame:") fn set_frame(v: Obj, move frame: Rect)
